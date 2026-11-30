@@ -313,9 +313,9 @@ private fun WorkoutVideoBriefCard(
 }
 
 private val jstFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm JST").withZone(ZoneId.of("Asia/Tokyo"))
+    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm 'JST'").withZone(ZoneId.of("Asia/Tokyo"))
 
-private fun formatJstTimestamp(raw: String): String {
+internal fun formatJstTimestamp(raw: String): String {
     if (raw.isBlank()) return ""
     return runCatching { jstFormatter.format(Instant.parse(raw)) }.getOrElse { raw }
 }

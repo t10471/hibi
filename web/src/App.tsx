@@ -571,7 +571,7 @@ export function App() {
                   {stockTab === 'list' ? (
                     <ListPage />
                   ) : stockTab === 'reports' ? (
-                    <StockReportsPage />
+                    <StockReportsPage onOpenScenarioList={() => setStockTab('list')} />
                   ) : stockTab === 'register' ? (
                     <RegisterPage onSuccess={() => setStockTab('list')} />
                   ) : (

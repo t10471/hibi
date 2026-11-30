@@ -72,7 +72,11 @@ from youtube_channel import load_recent_channel_briefs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _BUNDLED_SKILLS_DIR = Path(__file__).resolve().parent / "skills"
-SKILLS_DIR = _BUNDLED_SKILLS_DIR if _BUNDLED_SKILLS_DIR.exists() else (REPO_ROOT / ".agents" / "skills")
+SKILLS_DIR = (
+    _BUNDLED_SKILLS_DIR
+    if (_BUNDLED_SKILLS_DIR / "stock-market-analyzer" / "SKILL.md").exists()
+    else (REPO_ROOT / ".agents" / "skills")
+)
 
 
 def now_jst() -> dt.datetime:

@@ -4,6 +4,8 @@ import { db } from '../firebase';
 import { NewWatchCandidate, StockReport } from '../types';
 import { MarkdownView } from '../components/MarkdownView';
 import { useStockScenarios } from '../hooks/useStockScenarios';
+import { buildWatchCandidateGeminiPrompt, GEMINI_WEB_APP_URL } from '../utils/geminiPrompt';
+import { parseReportOverview, OverviewSector } from '../utils/reportOverview';
 import { effectiveStatus, verdictBadgeMeta } from '../utils/verdictMeta';
 import {
   emptyMonthlyUsage,
@@ -20,11 +22,35 @@ function verdictStyle(verdict: string): { label: string; bg: string; color: stri
   return verdictBadgeMeta(verdict);
 }
 
-export function StockReportsPage() {
+function sectorBadgeColors(tone: OverviewSector['tone']): { bg: string; color: string; border: string; icon: string } {
+  switch (tone) {
+    case 'strong':
+      return { bg: '#dcfce7', color: '#166534', border: '#86efac', icon: '🟢' };
+    case 'positive':
+      return { bg: '#dbeafe', color: '#1e40af', border: '#93c5fd', icon: '🔵' };
+    case 'caution':
+      return { bg: '#fee2e2', color: '#991b1b', border: '#fca5a5', icon: '🔴' };
+    default:
+      return { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1', icon: '⚪' };
+  }
+}
+
+interface StockReportsPageProps {
+  onOpenScenarioList?: () => void;
+}
+
+export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) {
   const [reports, setReports] = useState<StockReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<ReportFilter>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
+  const [openPromptKey, setOpenPromptKey] = useState<string | null>(null);
+  const [watchActionBanner, setWatchActionBanner] = useState<{
+    reportKey: string;
+    symbol: string;
+    added: boolean;
+  } | null>(null);
   const [automationEnabled, setAutomationEnabled] = useState(true);
   const [monthlyBudgetJpy, setMonthlyBudgetJpy] = useState(1000);
   const [currentUsage, setCurrentUsage] = useState<GeminiMonthlyUsage>(() => emptyMonthlyUsage());
@@ -112,12 +138,18 @@ export function StockReportsPage() {
     });
   };
 
-  const handleToggleCandidateWatch = async (cand: NewWatchCandidate, nextChecked: boolean) => {
+  const handleToggleCandidateWatch = async (
+    cand: NewWatchCandidate,
+    nextChecked: boolean,
+    reportKey: string,
+  ) => {
     const sym = cand.symbol.trim().toUpperCase();
     if (!sym) return;
     if (nextChecked) {
-      if (activeSymbols.has(sym)) return;
-      await handleAddCandidateToWatch(cand);
+      if (!activeSymbols.has(sym)) {
+        await handleAddCandidateToWatch(cand);
+      }
+      setWatchActionBanner({ reportKey, symbol: sym, added: true });
       return;
     }
     if (holdingSymbols.has(sym)) return;
@@ -130,6 +162,7 @@ export function StockReportsPage() {
         await deleteDoc(doc(db, 'stock_scenarios', d.id));
       }
     }
+    setWatchActionBanner({ reportKey, symbol: sym, added: false });
   };
 
   const handleArchiveBySymbol = async (symbol: string) => {
@@ -213,6 +246,16 @@ export function StockReportsPage() {
     if (!report.id) return;
     if (!window.confirm(`「${report.title}」を削除しますか？`)) return;
     await deleteDoc(doc(db, 'stock_reports', report.id));
+  };
+
+  const copyCandidatePrompt = (key: string, prompt: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(prompt);
+    }
+    setCopiedPromptKey(key);
+    setTimeout(() => {
+      setCopiedPromptKey((prev) => (prev === key ? null : prev));
+    }, 2500);
   };
 
   return (
@@ -467,6 +510,131 @@ export function StockReportsPage() {
                   </div>
                 </div>
 
+                {/* Overall market / macro / sector status summary (visible even when collapsed) */}
+                {(() => {
+                  const overview = parseReportOverview(report.content);
+                  const hasOverview =
+                    Boolean(overview.stance) ||
+                    overview.metrics.length > 0 ||
+                    overview.sectors.length > 0 ||
+                    overview.highlights.length > 0 ||
+                    overview.reviews.length > 0;
+                  if (!hasOverview) return null;
+                  return (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 8,
+                        display: 'grid',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12, fontWeight: 'bold', color: '#0f172a' }}>
+                          🌐 全体状況サマリー
+                        </span>
+                        {overview.stance && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              background: '#e0f2fe',
+                              color: '#0369a1',
+                              border: '1px solid #bae6fd',
+                              padding: '2px 9px',
+                              borderRadius: 999,
+                            }}
+                          >
+                            {overview.stance}
+                          </span>
+                        )}
+                      </div>
+
+                      {overview.metrics.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {overview.metrics.map((m, idx) => (
+                            <span
+                              key={`${m.label}_${idx}`}
+                              title={m.trend}
+                              style={{
+                                fontSize: 11,
+                                background: 'white',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: 6,
+                                padding: '3px 8px',
+                                color: '#1e293b',
+                              }}
+                            >
+                              <strong style={{ color: '#475569' }}>{m.label}:</strong> {m.value}
+                              {m.trend ? (
+                                <span style={{ color: '#64748b', marginLeft: 4 }}>({m.trend})</span>
+                              ) : null}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {overview.sectors.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>セクター評価:</span>
+                          {overview.sectors.map((s, idx) => {
+                            const c = sectorBadgeColors(s.tone);
+                            return (
+                              <span
+                                key={`${s.sector}_${idx}`}
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 'bold',
+                                  background: c.bg,
+                                  color: c.color,
+                                  border: `1px solid ${c.border}`,
+                                  borderRadius: 999,
+                                  padding: '2px 8px',
+                                }}
+                              >
+                                {c.icon} {s.sector}: {s.rating}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {overview.highlights.length > 0 && (
+                        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#334155', lineHeight: 1.5 }}>
+                          {overview.highlights.map((h, idx) => (
+                            <li key={idx}>{h}</li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {overview.reviews.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>過去提案の検証:</span>
+                          {overview.reviews.map((rv, idx) => (
+                            <span
+                              key={`${rv.symbol}_${idx}`}
+                              style={{
+                                fontSize: 11,
+                                background: 'white',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 6,
+                                padding: '2px 7px',
+                                color: '#334155',
+                              }}
+                            >
+                              <strong>{rv.symbol}</strong> {rv.outcome}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Action / verdict chips */}
                 {report.verdicts && report.verdicts.length > 0 && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
@@ -611,17 +779,67 @@ export function StockReportsPage() {
                       borderRadius: 8,
                     }}
                   >
-                    <div style={{ fontSize: 12, fontWeight: 'bold', color: '#1e3a8a', marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 'bold', color: '#1e3a8a', marginBottom: 4 }}>
                       🔭 地合い＆セクター動向からの次期 Watch 候補（チェックで Watch 登録／解除）
                     </div>
+                    <div style={{ fontSize: 11, color: '#475569', marginBottom: 8, lineHeight: 1.5 }}>
+                      チェックを入れると分割購入計画・通知日付きで <strong>登録シナリオ一覧（👀 Watch中）</strong> に自動追加され、毎朝 08:17 JST の AI 売買診断と 08:30 JST リマインド通知の対象になります（外すと Watch 削除）。
+                    </div>
+                    {watchActionBanner && watchActionBanner.reportKey === (report.id || report.date) && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                          background: watchActionBanner.added ? '#dcfce7' : '#f1f5f9',
+                          border: `1px solid ${watchActionBanner.added ? '#86efac' : '#cbd5e1'}`,
+                          color: watchActionBanner.added ? '#166534' : '#334155',
+                          borderRadius: 6,
+                          padding: '7px 10px',
+                          fontSize: 12,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <span>
+                          {watchActionBanner.added
+                            ? `✅ ${watchActionBanner.symbol} を Watch 登録しました（分割購入ステップ自動設定・毎朝 AI 診断対象）`
+                            : `🗑️ ${watchActionBanner.symbol} の Watch 登録を解除しました`}
+                        </span>
+                        {watchActionBanner.added && onOpenScenarioList && (
+                          <button
+                            type="button"
+                            onClick={onOpenScenarioList}
+                            style={{
+                              background: '#166534',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: 6,
+                              padding: '4px 10px',
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            📋 登録シナリオ一覧を開く →
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div style={{ display: 'grid', gap: 8 }}>
                       {report.newWatchCandidates.map((cand, idx) => {
                         const symUpper = cand.symbol.trim().toUpperCase();
                         const isHolding = holdingSymbols.has(symUpper);
                         const isActive = activeSymbols.has(symUpper);
+                        const candKey = `${report.id || report.date}_${cand.symbol}_${idx}`;
+                        const geminiPrompt = buildWatchCandidateGeminiPrompt(cand, report.date);
+                        const isCopied = copiedPromptKey === candKey;
+                        const isPromptOpen = openPromptKey === candKey;
                         return (
-                          <label
-                            key={`${cand.symbol}_${idx}`}
+                          <div
+                            key={candKey}
                             onClick={(e) => e.stopPropagation()}
                             style={{
                               display: 'flex',
@@ -631,14 +849,20 @@ export function StockReportsPage() {
                               padding: '10px 12px',
                               borderRadius: 8,
                               border: `1px solid ${isActive ? '#93c5fd' : '#e2e8f0'}`,
-                              cursor: isHolding ? 'default' : 'pointer',
                             }}
                           >
                             <input
+                              id={`watch_cand_${candKey}`}
                               type="checkbox"
                               checked={isActive}
                               disabled={isHolding}
-                              onChange={(e) => void handleToggleCandidateWatch(cand, e.target.checked)}
+                              onChange={(e) =>
+                                void handleToggleCandidateWatch(
+                                  cand,
+                                  e.target.checked,
+                                  report.id || report.date,
+                                )
+                              }
                               style={{
                                 width: 18,
                                 height: 18,
@@ -649,31 +873,115 @@ export function StockReportsPage() {
                               }}
                             />
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <div style={{ fontSize: 13, fontWeight: 'bold', color: '#0f172a' }}>
-                                  {cand.name} ({cand.symbol}:{cand.market})
-                                  {cand.targetHorizon ? (
-                                    <span style={{ fontSize: 11, color: '#2563eb', marginLeft: 6 }}>
-                                      {cand.targetHorizon}
-                                    </span>
-                                  ) : null}
+                              <label
+                                htmlFor={`watch_cand_${candKey}`}
+                                style={{
+                                  display: 'block',
+                                  cursor: isHolding ? 'default' : 'pointer',
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <div style={{ fontSize: 13, fontWeight: 'bold', color: '#0f172a' }}>
+                                    {cand.name} ({cand.symbol}:{cand.market})
+                                    {cand.targetHorizon ? (
+                                      <span style={{ fontSize: 11, color: '#2563eb', marginLeft: 6 }}>
+                                        {cand.targetHorizon}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <span
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: 'bold',
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      background: isHolding ? '#dcfce7' : isActive ? '#dbeafe' : '#f1f5f9',
+                                      color: isHolding ? '#166534' : isActive ? '#1d4ed8' : '#64748b',
+                                    }}
+                                  >
+                                    {isHolding ? '💼 保有中' : isActive ? '👀 Watch中' : '未登録'}
+                                  </span>
                                 </div>
-                                <span
+                                <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>{cand.reason}</div>
+                              </label>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                                <a
+                                  href={GEMINI_WEB_APP_URL}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => copyCandidatePrompt(candKey, geminiPrompt)}
                                   style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
                                     fontSize: 11,
                                     fontWeight: 'bold',
-                                    padding: '2px 8px',
-                                    borderRadius: 999,
-                                    background: isHolding ? '#dcfce7' : isActive ? '#dbeafe' : '#f1f5f9',
-                                    color: isHolding ? '#166534' : isActive ? '#1d4ed8' : '#64748b',
+                                    color: '#4f46e5',
+                                    background: '#eef2ff',
+                                    border: '1px solid #c7d2fe',
+                                    borderRadius: 6,
+                                    padding: '4px 10px',
+                                    textDecoration: 'none',
                                   }}
                                 >
-                                  {isHolding ? '💼 保有中' : isActive ? '👀 Watch中' : '未登録'}
-                                </span>
+                                  ✨ 質問をコピーして Gemini を開く ↗
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => copyCandidatePrompt(candKey, geminiPrompt)}
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    color: isCopied ? '#15803d' : '#334155',
+                                    background: isCopied ? '#dcfce7' : '#f8fafc',
+                                    border: `1px solid ${isCopied ? '#86efac' : '#cbd5e1'}`,
+                                    borderRadius: 6,
+                                    padding: '4px 9px',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {isCopied ? '✅ コピーしました' : '📋 質問内容をコピー'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenPromptKey(isPromptOpen ? null : candKey)}
+                                  style={{
+                                    fontSize: 11,
+                                    color: '#475569',
+                                    background: 'white',
+                                    border: '1px solid #e2e8f0',
+                                    borderRadius: 6,
+                                    padding: '4px 9px',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {isPromptOpen ? '▲ 質問内容を閉じる' : '📝 質問内容を見る'}
+                                </button>
                               </div>
-                              <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>{cand.reason}</div>
+
+                              {isPromptOpen && (
+                                <pre
+                                  style={{
+                                    marginTop: 8,
+                                    marginBottom: 0,
+                                    padding: '10px 12px',
+                                    background: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    borderRadius: 6,
+                                    fontSize: 11,
+                                    lineHeight: 1.55,
+                                    color: '#1e293b',
+                                    whiteSpace: 'pre-wrap',
+                                    fontFamily: 'inherit',
+                                    userSelect: 'all',
+                                  }}
+                                >
+                                  {geminiPrompt}
+                                </pre>
+                              )}
                             </div>
-                          </label>
+                          </div>
                         );
                       })}
                     </div>

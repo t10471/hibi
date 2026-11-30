@@ -1,5 +1,6 @@
 package com.example.hibi.feature.stock
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -45,6 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -287,6 +292,13 @@ private fun StockReportCard(
                 }
             }
 
+            val overview = remember(report.id, report.content) {
+                parseReportOverview(report.content)
+            }
+            if (!overview.isEmpty) {
+                ReportOverviewSummaryCard(overview = overview)
+            }
+
             var selectedVerdict by remember(report.id) { mutableStateOf<StockReportVerdict?>(null) }
             if (report.verdicts.isNotEmpty()) {
                 Row(
@@ -469,81 +481,195 @@ private fun StockReportCard(
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1E3A8A),
                         )
+                        Text(
+                            text = "チェックすると分割購入計画付きで「👀 注目中 (Watch)」へ自動追加され、毎朝 08:17 の AI 診断・08:30 リマインド通知の対象になります。",
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = Color(0xFF475569),
+                        )
                         report.newWatchCandidates.forEach { cand ->
                             val symUpper = cand.symbol.trim().uppercase()
                             val isHolding = holdingSymbols.contains(symUpper)
                             val isActive = activeSymbols.contains(symUpper)
+                            val clipboard = LocalClipboardManager.current
+                            val uriHandler = LocalUriHandler.current
+                            val context = LocalContext.current
+                            var showPrompt by remember(report.id, cand.symbol) { mutableStateOf(false) }
+                            val geminiPrompt = remember(cand, report.date) {
+                                buildWatchCandidateGeminiPrompt(cand, report.date)
+                            }
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = if (isActive) Color(0xFFEFF6FF) else Color.White,
                                 border = BorderStroke(1.dp, if (isActive) Color(0xFF93C5FD) else Color(0xFFE2E8F0)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = !isHolding) {
-                                        onToggleWatchCandidate(cand, !isActive)
-                                    },
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(
-                                        checked = isActive,
-                                        enabled = !isHolding,
-                                        onCheckedChange = { checked ->
-                                            onToggleWatchCandidate(cand, checked)
-                                        },
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "${cand.name} (${cand.symbol}:${cand.market})",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Spacer(Modifier.size(4.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = when {
-                                                    isHolding -> Color(0xFFDCFCE7)
-                                                    isActive -> Color(0xFFDBEAFE)
-                                                    else -> Color(0xFFF1F5F9)
-                                                },
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isHolding) {
+                                                val next = !isActive
+                                                onToggleWatchCandidate(cand, next)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (next) {
+                                                        "${cand.symbol} を Watch 登録しました（投資シナリオタブで確認可能・毎朝 AI 診断対象）"
+                                                    } else {
+                                                        "${cand.symbol} の Watch 登録を解除しました"
+                                                    },
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = isActive,
+                                            enabled = !isHolding,
+                                            onCheckedChange = { checked ->
+                                                onToggleWatchCandidate(cand, checked)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (checked) {
+                                                        "${cand.symbol} を Watch 登録しました（投資シナリオタブで確認可能・毎朝 AI 診断対象）"
+                                                    } else {
+                                                        "${cand.symbol} の Watch 登録を解除しました"
+                                                    },
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = when {
-                                                        isHolding -> "💼 保有中"
-                                                        isActive -> "👀 Watch中"
-                                                        else -> "未登録"
-                                                    },
-                                                    fontSize = 10.sp,
+                                                    text = "${cand.name} (${cand.symbol}:${cand.market})",
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Spacer(Modifier.size(4.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
                                                     color = when {
-                                                        isHolding -> Color(0xFF166534)
-                                                        isActive -> Color(0xFF1D4ED8)
-                                                        else -> Color(0xFF64748B)
+                                                        isHolding -> Color(0xFFDCFCE7)
+                                                        isActive -> Color(0xFFDBEAFE)
+                                                        else -> Color(0xFFF1F5F9)
                                                     },
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = when {
+                                                            isHolding -> "💼 保有中"
+                                                            isActive -> "👀 Watch中"
+                                                            else -> "未登録"
+                                                        },
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = when {
+                                                            isHolding -> Color(0xFF166534)
+                                                            isActive -> Color(0xFF1D4ED8)
+                                                            else -> Color(0xFF64748B)
+                                                        },
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (cand.targetHorizon.isNotBlank()) {
+                                                Text(
+                                                    text = cand.targetHorizon,
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            if (cand.reason.isNotBlank()) {
+                                                Text(
+                                                    text = cand.reason,
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
                                         }
-                                        if (cand.targetHorizon.isNotBlank()) {
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, top = 6.dp)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFFEEF2FF),
+                                            border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                                            modifier = Modifier.clickable {
+                                                clipboard.setText(AnnotatedString(geminiPrompt))
+                                                Toast.makeText(
+                                                    context,
+                                                    "質問内容をコピーしました。Gemini に貼り付けてください。",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                                uriHandler.openUri(GEMINI_WEB_APP_URL)
+                                            },
+                                        ) {
                                             Text(
-                                                text = cand.targetHorizon,
+                                                text = "✨ コピーして Gemini を開く ↗",
                                                 fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF4F46E5),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                             )
                                         }
-                                        if (cand.reason.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFFF8FAFC),
+                                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                            modifier = Modifier.clickable {
+                                                clipboard.setText(AnnotatedString(geminiPrompt))
+                                                Toast.makeText(context, "質問内容をコピーしました", Toast.LENGTH_SHORT).show()
+                                            },
+                                        ) {
                                             Text(
-                                                text = cand.reason,
+                                                text = "📋 コピー",
                                                 fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = Color(0xFF334155),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                            modifier = Modifier.clickable { showPrompt = !showPrompt },
+                                        ) {
+                                            Text(
+                                                text = if (showPrompt) "▲ 質問を閉じる" else "📝 質問内容を見る",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF475569),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(visible = showPrompt) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFFF8FAFC),
+                                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 10.dp, top = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = geminiPrompt,
+                                                fontSize = 11.sp,
+                                                lineHeight = 16.sp,
+                                                color = Color(0xFF1E293B),
+                                                modifier = Modifier.padding(8.dp),
                                             )
                                         }
                                     }
@@ -680,4 +806,175 @@ private fun AutomationControlCard(
             }
         }
     }
+}
+
+private const val GEMINI_WEB_APP_URL = "https://gemini.google.com/app"
+
+private fun buildWatchCandidateGeminiPrompt(cand: NewWatchCandidate, reportDate: String): String {
+    val ticker = "${cand.symbol}:${cand.market}"
+    return buildString {
+        appendLine("以下の Watch 候補銘柄について、中長期投資（3〜6ヶ月〜2〜3年・押し目分割買い）の観点で深掘り調査をしてください。")
+        appendLine()
+        appendLine("【対象銘柄】")
+        appendLine("${cand.name} ($ticker)")
+        if (reportDate.isNotBlank()) {
+            appendLine("【レポート日付】$reportDate")
+        }
+        if (cand.targetHorizon.isNotBlank()) {
+            appendLine("【AI 提示の狙い目・スパン】${cand.targetHorizon}")
+        }
+        if (cand.reason.isNotBlank()) {
+            appendLine("【AI 提案理由】${cand.reason}")
+        }
+        appendLine()
+        appendLine("【確認したいこと】")
+        appendLine("1. 事業競争力（モート）・直近決算の業績トレンドと今後6〜12ヶ月の成長カタリスト")
+        appendLine("2. 現在の株価バリュエーションと、狙い目価格帯（${cand.targetHorizon.ifBlank { "中長期目線" }}）の妥当性・押し目ライン")
+        appendLine("3. 最大の下振れリスク・反証シナリオ（何が起きたら投資前提が崩れるか）")
+        appendLine("4. 分割エントリーするなら何の指標・イベント（決算・金利・需給）を見て何回に分けて買うべきか")
+        append("5. 今すぐ Watch 登録すべきか、見送り（または既存 Watch との比較で優先度）をどう判断するか")
+    }
+}
+
+@Composable
+private fun ReportOverviewSummaryCard(overview: ReportOverview) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "🌐 全体状況サマリー",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0F172A),
+            )
+            overview.stance?.let { stance ->
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFE0F2FE),
+                    border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                ) {
+                    Text(
+                        text = stance,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0369A1),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            if (overview.metrics.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    overview.metrics.forEach { m ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        ) {
+                            Text(
+                                text = buildString {
+                                    append("${m.label}: ${m.value}")
+                                    if (m.trend.isNotBlank()) append(" (${m.trend})")
+                                },
+                                fontSize = 11.sp,
+                                color = Color(0xFF1E293B),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (overview.sectors.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("セクター:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    overview.sectors.forEach { s ->
+                        val style = sectorChipStyle(s.tone)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = style.bg,
+                            border = BorderStroke(1.dp, style.border),
+                        ) {
+                            Text(
+                                text = "${style.icon} ${s.sector}: ${s.rating}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = style.fg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (overview.highlights.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    overview.highlights.forEach { h ->
+                        Text(
+                            text = "• $h",
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = Color(0xFF334155),
+                        )
+                    }
+                }
+            }
+            if (overview.reviews.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("検証:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    overview.reviews.forEach { rv ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        ) {
+                            Text(
+                                text = "${rv.symbol} ${rv.outcome}",
+                                fontSize = 11.sp,
+                                color = Color(0xFF334155),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SectorChipStyle(
+    val bg: Color,
+    val fg: Color,
+    val border: Color,
+    val icon: String,
+)
+
+private fun sectorChipStyle(tone: SectorTone): SectorChipStyle = when (tone) {
+    SectorTone.STRONG -> SectorChipStyle(Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFF86EFAC), "🟢")
+    SectorTone.POSITIVE -> SectorChipStyle(Color(0xFFDBEAFE), Color(0xFF1E40AF), Color(0xFF93C5FD), "🔵")
+    SectorTone.CAUTION -> SectorChipStyle(Color(0xFFFEE2E2), Color(0xFF991B1B), Color(0xFFFCA5A5), "🔴")
+    SectorTone.NEUTRAL -> SectorChipStyle(Color(0xFFF1F5F9), Color(0xFF475569), Color(0xFFCBD5E1), "⚪")
 }
