@@ -16,6 +16,7 @@ import com.example.hibi.notify.HibiFirebaseMessagingService
 import com.example.hibi.notify.StockScheduler
 import com.example.hibi.notify.ensureMedChannel
 import com.example.hibi.notify.ensureStockChannel
+import com.example.hibi.notify.ensureWorkoutChannel
 import com.example.hibi.ui.theme.HibiTheme
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ensureMedChannel(this)
         ensureStockChannel(this)
+        ensureWorkoutChannel(this)
         StockScheduler.ensureDailySchedule(this)
         maybeRequestNotificationPermission()
         HibiFirebaseMessagingService.syncDeviceToken()

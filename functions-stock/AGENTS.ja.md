@@ -21,9 +21,9 @@ Python 3.13 で動作する Cloud Functions v2（`asia-northeast1`）および m
   - `youtube_channel.py` — YouTube Atom RSS 解析・`stock_channel_briefs` 読込・RSS 目次フォールバック
 - `scripts/stock-analysis/`
   - `run_pipeline.py` — `functions-stock/stock_pipeline.py` を呼び出す CLI ラッパー
-  - `youtube_local_sync.py` — ローカル Mac 用（`yt-dlp` 字幕抽出＋`gemini` CLI 要約 → `stock_channel_briefs` 保存）
+  - `youtube_local_sync.py` — ローカル Mac 用（`yt-dlp` 字幕抽出＋`gemini` CLI 要約 → `stock_channel_briefs` / `workout_channel_briefs` 保存・筋トレ新着時の FCM 通知）
   - `run_youtube_local.sh` — `mise` / Homebrew `PATH` を設定して起動するラッパー
-  - `install_launchd.sh` — `com.hibi.youtube-sync`（平日 07:50・19:30 / 土曜 11:30 JST）の `launchd` 登録スクリプト
+  - `install_launchd.sh` — `com.hibi.youtube-sync`（毎日 07:50・20:30 / 土曜 11:30 JST）の `launchd` 登録スクリプト
   - `test_pipeline.py` — 株分析パイプライン単体テスト
   - `test_youtube_channel.py` — YouTube RSS・VTT 整形・要約読込単体テスト
 

@@ -166,3 +166,20 @@ export interface StockKnowledge {
   createdAt?: string;
   updatedAt?: string;
 }
+
+// 筋トレYouTube動画要約
+export interface WorkoutVideoBrief {
+  videoId: string;
+  channelId: string;
+  channelName: string;
+  channelHandle?: string;
+  title: string;
+  url: string;
+  published: string;
+  category?: string;
+  summary: string;
+  keyTakeaways: string[];
+  targetMusclesOrTopics: string[];
+  cautions: string[];
+  updatedAt?: string;
+}

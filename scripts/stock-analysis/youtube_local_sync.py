@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Local Mac summarizer for YouTube market commentary channels -> Firestore.
+"""Local Mac summarizer for YouTube channels (stock & workout) -> Firestore + FCM alerts.
 
-Designed to run on Mac mini (e.g. via launchd) using:
+Runs on Mac mini (e.g. via launchd) using:
 1. Official YouTube Atom RSS (free, zero auth)
-2. yt-dlp local Japanese caption extraction (free, residential IP)
+2. yt-dlp local caption extraction (free, residential IP)
 3. Google Gemini CLI (@google/gemini-cli) authenticated with Google AI Pro OAuth (no API key billing)
-4. Firestore `stock_channel_briefs/{videoId}` consumed by `stock_pipeline.py`
+4. Firestore `stock_channel_briefs/{videoId}` and `workout_channel_briefs/{videoId}`
+5. FCM push notification (via `fcm_tokens`) when new workout videos are summarized
 
 Security note:
 Logs only non-sensitive status/video IDs/titles; credentials remain outside git
@@ -34,14 +35,16 @@ if str(FUNCTIONS_STOCK_DIR) not in sys.path:
 
 from youtube_channel import (  # noqa: E402
     COLLECTION_CHANNEL_BRIEFS,
+    COLLECTION_WORKOUT_BRIEFS,
     DEFAULT_YOUTUBE_CHANNELS,
+    WORKOUT_YOUTUBE_CHANNELS,
     fetch_channel_rss,
     parse_iso_datetime,
 )
 
 DEFAULT_SERVICE_ACCOUNT_PATH = Path.home() / ".config" / "hibi" / "firebase-service-account.json"
 DEFAULT_MAX_TRANSCRIPT_CHARS = 24000
-DEFAULT_MAX_AGE_HOURS = 36
+DEFAULT_MAX_AGE_HOURS = 48
 
 _VTT_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}\.\d{3}")
 _VTT_SHORT_TIME_RE = re.compile(r"^\d{2}:\d{2}\.\d{3}\s+-->\s+\d{2}:\d{2}\.\d{3}")
@@ -109,7 +112,7 @@ def fetch_transcript_with_ytdlp(
     node_bin: str | None = None,
     timeout_sec: int = 90,
 ) -> str:
-    """Download Japanese auto/manual VTT captions via yt-dlp without downloading video."""
+    """Download Japanese (or English fallback) VTT captions via yt-dlp without downloading video."""
     ytdlp = ytdlp_bin or resolve_binary(
         [
             SCRIPT_DIR / ".venv" / "bin" / "yt-dlp",
@@ -137,7 +140,7 @@ def fetch_transcript_with_ytdlp(
             "--write-auto-subs",
             "--write-subs",
             "--sub-langs",
-            "ja",
+            "ja,en",
             "--sub-format",
             "vtt",
             "-o",
@@ -158,7 +161,8 @@ def fetch_transcript_with_ytdlp(
             print(f"[WARN] yt-dlp timed out for {video_id}")
             return ""
 
-        vtt_files = sorted(Path(tmpdir).glob(f"{video_id}*.vtt"))
+        ja_files = sorted(Path(tmpdir).glob(f"{video_id}*.ja*.vtt"))
+        vtt_files = ja_files or sorted(Path(tmpdir).glob(f"{video_id}*.vtt"))
         if not vtt_files:
             if res.returncode != 0:
                 print(f"[WARN] yt-dlp exited {res.returncode} with no captions for {video_id}")
@@ -169,7 +173,7 @@ def fetch_transcript_with_ytdlp(
 
 
 def build_summary_prompt(entry: dict[str, Any], transcript: str) -> str:
-    """Build the financial insight extraction prompt for Gemini CLI."""
+    """Build the stock market insight extraction prompt for Gemini CLI."""
     chapters = entry.get("chapters") or []
     chapters_block = "\n".join(f"- {c}" for c in chapters) if chapters else "（目次なし）"
     transcript_block = (
@@ -199,13 +203,43 @@ def build_summary_prompt(entry: dict[str, Any], transcript: str) -> str:
     )
 
 
-def parse_summary_output(raw: str) -> dict[str, Any]:
-    """Parse Gemini CLI JSON/text output into normalized brief fields."""
+def build_workout_summary_prompt(entry: dict[str, Any], transcript: str) -> str:
+    """Build the evidence-based workout/nutrition insight extraction prompt for Gemini CLI."""
+    chapters = entry.get("chapters") or []
+    chapters_block = "\n".join(f"- {c}" for c in chapters) if chapters else "（目次なし）"
+    description_head = (entry.get("description") or "").strip()[:800]
+    transcript_block = (
+        transcript
+        if transcript
+        else f"（字幕を取得できませんでした。タイトル・概要欄から分かる範囲のみ要約し、推測は避けてください。）\n概要欄抜粋:\n{description_head}"
+    )
+
+    return (
+        "あなたは筋トレ・栄養・スポーツ科学のリサーチアシスタントです。\n"
+        "以下のフィットネス系 YouTube 動画の文字起こし・目次から、忙しい社会人が日々の筋トレや食事・減量・サプリ管理にそのまま活かせる要点だけを正確に抽出してください。\n"
+        "※挨拶や宣伝、過度な煽りは省き、具体的な種目・セット数/回数・フォームのコツ・栄養摂取量・科学的根拠や注意点を分かりやすい日本語でまとめてください。\n\n"
+        f"- チャンネル: {entry.get('channelName', '')}\n"
+        f"- タイトル: {entry.get('title', '')}\n"
+        f"- 公開日時(UTC): {entry.get('published', '')}\n"
+        f"- URL: {entry.get('url', '')}\n\n"
+        f"## 概要欄の目次\n{chapters_block}\n\n"
+        f"## 動画文字起こし\n{transcript_block}\n\n"
+        "必ず次の JSON 形式だけを出力してください（マークダウンのコードブロックあり/なし不問、余計な前置き不要）：\n"
+        "{\n"
+        '  "category": "筋トレ / 栄養・サプリ / 減量・有酸素 / 研究解説 / フォーム・ケガ予防 / その他 のいずれか",\n'
+        '  "summary": "動画全体の結論と実践ポイントを3〜5行の簡潔な日本語箇条書きで記述（最大600字）",\n'
+        '  "keyTakeaways": ["明日からそのまま試せる具体アクション（種目・量・頻度など）を1〜4個"],\n'
+        '  "targetMusclesOrTopics": ["関連する部位（胸/肩/背中/脚など）やテーマ・成分名（EAA/体脂肪など）を最大6個"],\n'
+        '  "cautions": ["注意点や誤解しやすい落とし穴があれば1〜2個（短文）"]\n'
+        "}"
+    )
+
+
+def _unwrap_gemini_json_candidate(raw: str) -> tuple[str, dict[str, Any] | None]:
     text = (raw or "").strip()
     if not text:
-        return {"marketMood": "", "summary": "", "mentionedSymbols": [], "keyDrivers": [], "risks": []}
+        return ("", None)
 
-    # Unwrap `gemini -o json` outer envelope when present
     try:
         envelope = json.loads(text)
         if isinstance(envelope, dict) and isinstance(envelope.get("response"), str):
@@ -225,27 +259,58 @@ def parse_summary_output(raw: str) -> dict[str, Any]:
 
     try:
         parsed = json.loads(candidate)
-        if isinstance(parsed, dict) and str(parsed.get("summary") or "").strip():
-            return {
-                "marketMood": str(parsed.get("marketMood") or "").strip(),
-                "summary": str(parsed.get("summary") or "").strip(),
-                "mentionedSymbols": [
-                    str(x).strip() for x in (parsed.get("mentionedSymbols") or []) if str(x).strip()
-                ][:12],
-                "keyDrivers": [
-                    str(x).strip() for x in (parsed.get("keyDrivers") or []) if str(x).strip()
-                ][:5],
-                "risks": [str(x).strip() for x in (parsed.get("risks") or []) if str(x).strip()][:5],
-            }
+        if isinstance(parsed, dict):
+            return (text, parsed)
     except json.JSONDecodeError:
         pass
+    return (text, None)
 
+
+def parse_summary_output(raw: str) -> dict[str, Any]:
+    """Parse Gemini CLI JSON/text output into normalized stock brief fields."""
+    text, parsed = _unwrap_gemini_json_candidate(raw)
+    if parsed and str(parsed.get("summary") or "").strip():
+        return {
+            "marketMood": str(parsed.get("marketMood") or "").strip(),
+            "summary": str(parsed.get("summary") or "").strip(),
+            "mentionedSymbols": [
+                str(x).strip() for x in (parsed.get("mentionedSymbols") or []) if str(x).strip()
+            ][:12],
+            "keyDrivers": [
+                str(x).strip() for x in (parsed.get("keyDrivers") or []) if str(x).strip()
+            ][:5],
+            "risks": [str(x).strip() for x in (parsed.get("risks") or []) if str(x).strip()][:5],
+        }
     return {
         "marketMood": "",
         "summary": text[:780].strip(),
         "mentionedSymbols": [],
         "keyDrivers": [],
         "risks": [],
+    }
+
+
+def parse_workout_summary_output(raw: str) -> dict[str, Any]:
+    """Parse Gemini CLI JSON/text output into normalized workout brief fields."""
+    text, parsed = _unwrap_gemini_json_candidate(raw)
+    if parsed and str(parsed.get("summary") or "").strip():
+        return {
+            "category": str(parsed.get("category") or "筋トレ").strip(),
+            "summary": str(parsed.get("summary") or "").strip(),
+            "keyTakeaways": [
+                str(x).strip() for x in (parsed.get("keyTakeaways") or []) if str(x).strip()
+            ][:5],
+            "targetMusclesOrTopics": [
+                str(x).strip() for x in (parsed.get("targetMusclesOrTopics") or []) if str(x).strip()
+            ][:8],
+            "cautions": [str(x).strip() for x in (parsed.get("cautions") or []) if str(x).strip()][:4],
+        }
+    return {
+        "category": "その他",
+        "summary": text[:780].strip(),
+        "keyTakeaways": [],
+        "targetMusclesOrTopics": [],
+        "cautions": [],
     }
 
 
@@ -338,8 +403,7 @@ def init_firestore_local():
 
     try:
         firebase_admin.initialize_app()
-        client = firestore.client()
-        return client
+        return firestore.client()
     except Exception as exc:
         raise RuntimeError(
             "Firestore credentials not found. Place Firebase Service Account JSON at "
@@ -347,22 +411,85 @@ def init_firestore_local():
         ) from exc
 
 
-def sync_channels(
-    *,
-    max_age_hours: int = DEFAULT_MAX_AGE_HOURS,
-    limit: int = 2,
-    force: bool = False,
-    dry_run: bool = False,
-    skip_llm: bool = False,
-    model: str | None = None,
-) -> int:
-    """Fetch recent channel videos, extract local captions, summarize via Gemini CLI, store in Firestore."""
-    now_utc = dt.datetime.now(dt.timezone.utc)
-    cutoff = now_utc - dt.timedelta(hours=max_age_hours)
-    db = None if dry_run else init_firestore_local()
+def send_workout_video_push(db: Any, new_briefs: list[dict[str, Any]]) -> None:
+    """Send an FCM push notification when 1 or more new workout videos are summarized."""
+    if not new_briefs:
+        return
+    try:
+        from firebase_admin import messaging
 
-    processed = 0
-    for ch in DEFAULT_YOUTUBE_CHANNELS:
+        tokens = [d.id for d in db.collection("fcm_tokens").stream()]
+        if not tokens:
+            print("[INFO] No FCM tokens registered; skipping workout push alert.")
+            return
+
+        first = new_briefs[0]
+        ch = str(first.get("channelName") or "筋トレYouTube").strip()
+        title = str(first.get("title") or "").strip()
+        summary = re.sub(r"\s+", " ", str(first.get("summary") or "")).strip()
+        if len(new_briefs) == 1:
+            notif_title = f"💪 筋トレ動画更新: {ch}"
+            notif_body = f"「{title}」\n{summary[:110]}" if summary else f"「{title}」を要約しました。"
+        else:
+            notif_title = f"💪 筋トレYouTube 新着要約 ({len(new_briefs)}本)"
+            lines = [f"・[{b.get('channelName')}] {str(b.get('title') or '')[:32]}" for b in new_briefs[:3]]
+            notif_body = "\n".join(lines)
+
+        msg = messaging.MulticastMessage(
+            tokens=tokens,
+            notification=messaging.Notification(
+                title=notif_title,
+                body=notif_body,
+            ),
+            android=messaging.AndroidConfig(
+                priority="high",
+                notification=messaging.AndroidNotification(channel_id="workout_videos"),
+            ),
+            data={"nav_tab": "workout", "nav_subtab": "videos"},
+        )
+        res = messaging.send_each_for_multicast(msg)
+        print(f"[INFO] Sent workout YouTube push alert (success={res.success_count}, failure={res.failure_count}).")
+    except Exception as exc:
+        print(f"[WARN] Failed sending workout push alert: {exc}")
+
+
+def notify_macos_summary(new_briefs: list[dict[str, Any]]) -> None:
+    """Best-effort macOS Notification Center alert for local desktop visibility."""
+    if sys.platform != "darwin" or not new_briefs:
+        return
+    first = new_briefs[0]
+    subtitle = str(first.get("channelName") or "Hibi YouTube").replace('"', "'")
+    msg = (
+        str(first.get("title") or "").replace('"', "'")
+        if len(new_briefs) == 1
+        else f"{len(new_briefs)}本の新着動画を要約してアプリへ反映しました"
+    )
+    script = f'display notification "{msg[:120]}" with title "Hibi YouTube要約" subtitle "{subtitle[:60]}"'
+    try:
+        subprocess.run(["osascript", "-e", script], capture_output=True, timeout=5)
+    except Exception:
+        pass
+
+
+def _sync_channel_group(
+    *,
+    channels: list[dict[str, str]],
+    collection_name: str,
+    domain: str,
+    db: Any,
+    now_utc: dt.datetime,
+    cutoff: dt.datetime,
+    limit: int,
+    force: bool,
+    dry_run: bool,
+    skip_llm: bool,
+    model: str | None,
+) -> list[dict[str, Any]]:
+    saved_items: list[dict[str, Any]] = []
+    prompt_fn = build_workout_summary_prompt if domain == "workout" else build_summary_prompt
+    parse_fn = parse_workout_summary_output if domain == "workout" else parse_summary_output
+
+    for ch in channels:
         entries = fetch_channel_rss(channel_id=ch["id"], channel_name=ch["name"])
         if not entries:
             print(f"[WARN] No RSS entries found for {ch['handle']}")
@@ -377,44 +504,49 @@ def sync_channels(
         recent_entries = recent_entries[:limit]
 
         if not recent_entries:
-            print(f"[INFO] No videos within {max_age_hours}h for {ch['handle']}.")
+            print(f"[INFO] No new videos within cutoff for {ch['handle']}.")
             continue
 
         for entry in recent_entries:
             vid = entry["videoId"]
             if db is not None and not force:
-                existing = db.collection(COLLECTION_CHANNEL_BRIEFS).document(vid).get()
+                existing = db.collection(collection_name).document(vid).get()
                 if existing.exists and (existing.to_dict() or {}).get("summary"):
-                    print(f"[SKIP] Already summarized: {vid} ({entry['title'][:40]})")
+                    print(f"[SKIP] Already summarized ({domain}): {vid} ({entry['title'][:36]})")
                     continue
 
-            print(f"[INFO] Processing {vid}: {entry['title']}")
+            print(f"[INFO] Processing ({domain}) {vid}: {entry['title']}")
             transcript = fetch_transcript_with_ytdlp(entry["url"], vid)
             source_kind = "local_transcript_gemini_cli" if transcript else "local_metadata_gemini_cli"
             print(f"[INFO] Transcript chars={len(transcript)}, chapters={len(entry.get('chapters') or [])}")
 
             if skip_llm:
-                parsed = {
-                    "marketMood": "",
-                    "summary": f"(skip-llm dry run) transcript={len(transcript)} chars",
-                    "mentionedSymbols": [],
-                    "keyDrivers": [],
-                    "risks": [],
-                }
+                parsed = (
+                    {
+                        "category": "筋トレ",
+                        "summary": f"(skip-llm dry run) transcript={len(transcript)} chars",
+                        "keyTakeaways": [],
+                        "targetMusclesOrTopics": [],
+                        "cautions": [],
+                    }
+                    if domain == "workout"
+                    else {
+                        "marketMood": "",
+                        "summary": f"(skip-llm dry run) transcript={len(transcript)} chars",
+                        "mentionedSymbols": [],
+                        "keyDrivers": [],
+                        "risks": [],
+                    }
+                )
             else:
-                prompt = build_summary_prompt(entry, transcript)
+                prompt = prompt_fn(entry, transcript)
                 raw_out = summarize_with_gemini_cli(prompt, model=model)
-                parsed = parse_summary_output(raw_out)
-
-            if dry_run:
-                print("--- DRY RUN SUMMARY ---")
-                print(json.dumps({"videoId": vid, "title": entry["title"], **parsed}, ensure_ascii=False, indent=2))
-                processed += 1
-                continue
+                parsed = parse_fn(raw_out)
 
             utc_now = now_utc.isoformat()
             doc_payload = {
                 "videoId": vid,
+                "domain": domain,
                 "channelId": entry["channelId"],
                 "channelName": entry["channelName"],
                 "channelHandle": ch["handle"],
@@ -424,37 +556,100 @@ def sync_channels(
                 "chapters": entry.get("chapters") or [],
                 "transcriptChars": len(transcript),
                 "sourceKind": source_kind,
-                "marketMood": parsed["marketMood"],
-                "summary": parsed["summary"],
-                "mentionedSymbols": parsed["mentionedSymbols"],
-                "keyDrivers": parsed["keyDrivers"],
-                "risks": parsed["risks"],
                 "updatedAt": utc_now,
+                **parsed,
             }
-            db.collection(COLLECTION_CHANNEL_BRIEFS).document(vid).set(doc_payload, merge=True)
-            print(f"[OK] Saved {COLLECTION_CHANNEL_BRIEFS}/{vid} (symbols={len(parsed['mentionedSymbols'])})")
-            processed += 1
 
-    print(f"[DONE] YouTube local sync finished (processed={processed}).")
+            if dry_run:
+                print(f"--- DRY RUN SUMMARY ({domain}) ---")
+                print(json.dumps(doc_payload, ensure_ascii=False, indent=2))
+                saved_items.append(doc_payload)
+                continue
+
+            db.collection(collection_name).document(vid).set(doc_payload, merge=True)
+            print(f"[OK] Saved {collection_name}/{vid}")
+            saved_items.append(doc_payload)
+
+    return saved_items
+
+
+def sync_channels(
+    *,
+    domain: str = "all",
+    max_age_hours: int = DEFAULT_MAX_AGE_HOURS,
+    limit: int = 2,
+    force: bool = False,
+    dry_run: bool = False,
+    skip_llm: bool = False,
+    no_push: bool = False,
+    model: str | None = None,
+) -> int:
+    """Fetch recent stock and/or workout channel videos, summarize via Gemini CLI, store in Firestore."""
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    cutoff = now_utc - dt.timedelta(hours=max_age_hours)
+    db = None if dry_run else init_firestore_local()
+
+    total_processed = 0
+    if domain in ("stock", "all"):
+        stock_saved = _sync_channel_group(
+            channels=DEFAULT_YOUTUBE_CHANNELS,
+            collection_name=COLLECTION_CHANNEL_BRIEFS,
+            domain="stock",
+            db=db,
+            now_utc=now_utc,
+            cutoff=cutoff,
+            limit=limit,
+            force=force,
+            dry_run=dry_run,
+            skip_llm=skip_llm,
+            model=model,
+        )
+        total_processed += len(stock_saved)
+
+    if domain in ("workout", "all"):
+        workout_saved = _sync_channel_group(
+            channels=WORKOUT_YOUTUBE_CHANNELS,
+            collection_name=COLLECTION_WORKOUT_BRIEFS,
+            domain="workout",
+            db=db,
+            now_utc=now_utc,
+            cutoff=cutoff,
+            limit=limit,
+            force=force,
+            dry_run=dry_run,
+            skip_llm=skip_llm,
+            model=model,
+        )
+        total_processed += len(workout_saved)
+        if workout_saved and not dry_run and not skip_llm:
+            if not no_push:
+                send_workout_video_push(db, workout_saved)
+            notify_macos_summary(workout_saved)
+
+    print(f"[DONE] YouTube local sync finished (domain={domain}, processed={total_processed}).")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local Mac YouTube channel summarizer for Hibi")
+    parser.add_argument("--domain", choices=["all", "stock", "workout"], default="all")
     parser.add_argument("--max-age-hours", type=int, default=DEFAULT_MAX_AGE_HOURS)
-    parser.add_argument("--limit", type=int, default=2, help="Max recent videos per run")
+    parser.add_argument("--limit", type=int, default=2, help="Max recent videos per channel per run")
     parser.add_argument("--force", action="store_true", help="Re-summarize even if already in Firestore")
-    parser.add_argument("--dry-run", action="store_true", help="Do not read/write Firestore")
-    parser.add_argument("--skip-llm", action="store_true", help="Skip Gemini CLI call (implies caption check only)")
+    parser.add_argument("--dry-run", action="store_true", help="Do not read/write Firestore or send push")
+    parser.add_argument("--skip-llm", action="store_true", help="Skip Gemini CLI call (caption extraction test)")
+    parser.add_argument("--no-push", action="store_true", help="Do not send FCM notification on new videos")
     parser.add_argument("--model", default=os.environ.get("GEMINI_CLI_MODEL", ""), help="Optional Gemini CLI model override")
     args = parser.parse_args()
 
     return sync_channels(
+        domain=args.domain,
         max_age_hours=args.max_age_hours,
         limit=args.limit,
         force=args.force,
         dry_run=args.dry_run,
         skip_llm=args.skip_llm,
+        no_push=args.no_push,
         model=args.model or None,
     )
 

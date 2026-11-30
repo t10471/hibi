@@ -5,10 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hibi.data.ExerciseLogItem
 import com.example.hibi.data.HibiRepository
+import com.example.hibi.data.WorkoutBriefsDataSource
 import com.example.hibi.data.WorkoutExercise
 import com.example.hibi.data.WorkoutLog
 import com.example.hibi.data.WorkoutMenu
 import com.example.hibi.data.WorkoutSetResult
+import com.example.hibi.data.WorkoutVideoBrief
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
@@ -44,6 +46,10 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
 
     private val _logs = MutableStateFlow<List<WorkoutLog>>(emptyList())
     val logs: StateFlow<List<WorkoutLog>> = _logs.asStateFlow()
+
+    private val briefsDataSource = WorkoutBriefsDataSource()
+    private val _videoBriefs = MutableStateFlow<List<WorkoutVideoBrief>>(emptyList())
+    val videoBriefs: StateFlow<List<WorkoutVideoBrief>> = _videoBriefs.asStateFlow()
 
     private val _selectedMenu = MutableStateFlow<WorkoutMenu?>(null)
     val selectedMenu: StateFlow<WorkoutMenu?> = _selectedMenu.asStateFlow()
@@ -86,10 +92,12 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
 
     private var menuListener: ListenerRegistration? = null
     private var logsListener: ListenerRegistration? = null
+    private var briefsListener: ListenerRegistration? = null
 
     init {
         listenToMenus()
         listenToLogs()
+        briefsListener = briefsDataSource.observeBriefs { _videoBriefs.value = it }
         syncFromHealthConnect()
     }
 
@@ -596,9 +604,14 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun deleteVideoBrief(videoId: String) {
+        briefsDataSource.deleteBrief(videoId)
+    }
+
     override fun onCleared() {
         super.onCleared()
         menuListener?.remove()
         logsListener?.remove()
+        briefsListener?.remove()
     }
 }

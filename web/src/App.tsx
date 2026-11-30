@@ -7,6 +7,7 @@ import { WorkoutImportPage } from './pages/WorkoutImportPage';
 import { WorkoutMenusPage } from './pages/WorkoutMenusPage';
 import { WorkoutLogConsultPage } from './pages/WorkoutLogConsultPage';
 import { WorkoutHistoryPage } from './pages/WorkoutHistoryPage';
+import { WorkoutVideosPage } from './pages/WorkoutVideosPage';
 import { MedsPage } from './pages/MedsPage';
 import { SincePage } from './pages/SincePage';
 import { StockKnowledgePage } from './pages/StockKnowledgePage';
@@ -17,7 +18,7 @@ import { WorkoutMenu } from './types';
 
 type MainSection = 'workout' | 'meds' | 'since' | 'stock';
 type StockSubTab = 'list' | 'reports' | 'register' | 'knowledge';
-type WorkoutSubTab = 'menus' | 'import' | 'log' | 'history';
+type WorkoutSubTab = 'menus' | 'import' | 'log' | 'history' | 'videos';
 
 const STOCK_SUB_ITEMS: { id: StockSubTab; icon: string; label: string }[] = [
   { id: 'list', icon: '📊', label: '監視・保有シナリオ' },
@@ -31,6 +32,7 @@ const WORKOUT_SUB_ITEMS: { id: WorkoutSubTab; icon: string; label: string }[] = 
   { id: 'import', icon: '📥', label: 'スプレッドシート取込' },
   { id: 'log', icon: '📝', label: '実績記録 & AI分析' },
   { id: 'history', icon: '📜', label: '実施履歴' },
+  { id: 'videos', icon: '📺', label: '動画要約' },
 ];
 
 export function App() {
@@ -558,6 +560,7 @@ export function App() {
                     />
                   )}
                   {workoutTab === 'history' && <WorkoutHistoryPage />}
+                  {workoutTab === 'videos' && <WorkoutVideosPage />}
                 </>
               ) : section === 'meds' ? (
                 <MedsPage />

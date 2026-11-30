@@ -153,6 +153,22 @@ NVIDIAの公聴会に注意が必要です
         self.assertIn("NVDA, AMD", out)
         self.assertNotIn("古い動画", out)
 
+    def test_workout_channels_and_summary_parser(self):
+        self.assertEqual(len(yc.WORKOUT_YOUTUBE_CHANNELS), 3)
+        raw = (
+            '{"response": "```json\\n'
+            '{\\"category\\": \\"研究解説\\", \\"summary\\": \\"- EAAはトレ前摂取が有効\\", '
+            '\\"keyTakeaways\\": [\\"トレ前に10g摂取\\"], '
+            '\\"targetMusclesOrTopics\\": [\\"EAA\\", \\"筋肥大\\"], '
+            '\\"cautions\\": [\\"過剰摂取に注意\\"]}'
+            '\\n```"}'
+        )
+        parsed = yls.parse_workout_summary_output(raw)
+        self.assertEqual(parsed["category"], "研究解説")
+        self.assertEqual(parsed["keyTakeaways"], ["トレ前に10g摂取"])
+        self.assertEqual(parsed["targetMusclesOrTopics"], ["EAA", "筋肥大"])
+        self.assertEqual(parsed["cautions"], ["過剰摂取に注意"])
+
 
 if __name__ == "__main__":
     unittest.main()

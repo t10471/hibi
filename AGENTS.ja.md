@@ -32,6 +32,7 @@ Hibi はマルチプラットフォーム対応の習慣・投資シナリオ管
     - `stock_knowledge`
     - `stock_reports`
     - `stock_channel_briefs`
+    - `workout_channel_briefs`
     - `stock_settings`
     - `gemini_usage`
     - `fcm_tokens`

@@ -21,21 +21,31 @@ class HibiFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         Log.d("FCM", "Message received from: ${remoteMessage.from}")
 
+        val targetTab = remoteMessage.data["nav_tab"]
         val title = remoteMessage.notification?.title
             ?: remoteMessage.data["title"]
-            ?: "株の買い時リマインダー"
+            ?: if (targetTab == NAV_TAB_WORKOUT) "💪 筋トレYouTube更新" else "株の買い時リマインダー"
 
         val body = remoteMessage.notification?.body
             ?: remoteMessage.data["body"]
-            ?: "設定されたシナリオの買い場時期になりました"
+            ?: if (targetTab == NAV_TAB_WORKOUT) "新しい筋トレ解説動画の要約が届きました" else "設定されたシナリオの買い場時期になりました"
 
         val notificationId = System.currentTimeMillis().toInt()
-        postStockNotification(
-            context = applicationContext,
-            notificationId = notificationId,
-            title = title,
-            body = body,
-        )
+        if (targetTab == NAV_TAB_WORKOUT) {
+            postWorkoutNotification(
+                context = applicationContext,
+                notificationId = notificationId,
+                title = title,
+                body = body,
+            )
+        } else {
+            postStockNotification(
+                context = applicationContext,
+                notificationId = notificationId,
+                title = title,
+                body = body,
+            )
+        }
     }
 
     companion object {

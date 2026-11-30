@@ -130,6 +130,7 @@ fun WorkoutScreen(
     val maxHeartRate by vm.maxHeartRate.collectAsState()
     val isSyncingHealth by vm.isSyncingHealth.collectAsState()
     val lastSyncedExerciseTitle by vm.lastSyncedExerciseTitle.collectAsState()
+    val videoBriefs by vm.videoBriefs.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -250,17 +251,22 @@ fun WorkoutScreen(
             Tab(
                 selected = activeSubTab == 0,
                 onClick = { activeSubTab = 0 },
-                text = { Text("📝 実績記録", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp) }
+                text = { Text("📝 記録", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) }
             )
             Tab(
                 selected = activeSubTab == 1,
                 onClick = { activeSubTab = 1 },
-                text = { Text("🤖 Gemini分析", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp) }
+                text = { Text("🤖 分析", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) }
             )
             Tab(
                 selected = activeSubTab == 2,
                 onClick = { activeSubTab = 2 },
-                text = { Text("📜 履歴", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp) }
+                text = { Text("📜 履歴", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) }
+            )
+            Tab(
+                selected = activeSubTab == 3,
+                onClick = { activeSubTab = 3 },
+                text = { Text("📺 動画(${videoBriefs.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) }
             )
         }
 
@@ -356,6 +362,11 @@ fun WorkoutScreen(
             )
 
             2 -> WorkoutHistoryView(logs = logs)
+
+            3 -> WorkoutVideoBriefsView(
+                briefs = videoBriefs,
+                onDelete = vm::deleteVideoBrief,
+            )
         }
 
         if (showApiKeyDialog) {

@@ -23,7 +23,26 @@ DEFAULT_YOUTUBE_CHANNELS = [
     }
 ]
 
+WORKOUT_YOUTUBE_CHANNELS = [
+    {
+        "id": "UCh4mgDXERAfG4uOrRfpEjwA",
+        "name": "YouTubeフィットネス",
+        "handle": "@YouTubeフィットネス",
+    },
+    {
+        "id": "UCrxyF4F-ComNkP_1laEsRBw",
+        "name": "論文で解決 ~筋肉と栄養を科学する~",
+        "handle": "@ronbunkaiketu",
+    },
+    {
+        "id": "UCUxgdP02xhhCv4xaKiloThw",
+        "name": "パーカーフィットネス",
+        "handle": "@ParkerFitnessworkout",
+    },
+]
+
 COLLECTION_CHANNEL_BRIEFS = "stock_channel_briefs"
+COLLECTION_WORKOUT_BRIEFS = "workout_channel_briefs"
 MAX_INJECTED_CHANNEL_BRIEFS = 2
 MAX_INJECTED_CHANNEL_CHARS = 1800
 

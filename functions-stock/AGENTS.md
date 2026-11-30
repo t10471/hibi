@@ -21,9 +21,9 @@ Python 3.13 Cloud Functions v2 pipeline (`asia-northeast1`) plus local macOS `la
   - `youtube_channel.py` — YouTube Atom RSS parser, `stock_channel_briefs` loader, and RSS chapter fallback
 - `scripts/stock-analysis/`
   - `run_pipeline.py` — Local/CLI wrapper delegating to `functions-stock/stock_pipeline.py`
-  - `youtube_local_sync.py` — Local Mac summarizer (`yt-dlp` VTT captions + `gemini` CLI -> `stock_channel_briefs`)
+  - `youtube_local_sync.py` — Local Mac summarizer (`yt-dlp` VTT captions + `gemini` CLI -> `stock_channel_briefs` & `workout_channel_briefs`, plus FCM push on new workout videos)
   - `run_youtube_local.sh` — `launchd` runner wrapper with `mise` / Homebrew `PATH`
-  - `install_launchd.sh` — Installs `com.hibi.youtube-sync` (`07:50`, `19:30` weekdays; `11:30` Saturday JST)
+  - `install_launchd.sh` — Installs `com.hibi.youtube-sync` (`07:50` & `20:30` daily; `11:30` Saturday JST)
   - `test_pipeline.py` — Stock pipeline unit tests
   - `test_youtube_channel.py` — YouTube RSS, VTT cleanup, and brief loader tests
 

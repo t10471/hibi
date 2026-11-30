@@ -32,6 +32,7 @@ Hibi is a multi-platform personal habit and investment assistant. This root guid
     - `stock_knowledge`
     - `stock_reports`
     - `stock_channel_briefs`
+    - `workout_channel_briefs`
     - `stock_settings`
     - `gemini_usage`
     - `fcm_tokens`

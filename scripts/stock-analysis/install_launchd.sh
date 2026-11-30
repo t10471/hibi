@@ -24,19 +24,11 @@ cat > "$PLIST_PATH" <<EOF
   </array>
   <key>StartCalendarInterval</key>
   <array>
-    <!-- Weekday mornings 07:50 JST (after Asa-kai LIVE ~07:20, before 08:17 dailyStockAnalysis) -->
-    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <!-- Weekday evenings 19:30 JST (after Yoru LIVE ~18:45) -->
-    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
-    <!-- Saturday 11:30 JST (after Saturday morning stream) -->
+    <!-- Daily 07:50 JST (after morning stock LIVE ~07:20, before 08:17 dailyStockAnalysis; also catches overnight uploads) -->
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
+    <!-- Daily 20:30 JST (after evening stock LIVE ~18:45 and workout uploads ~19:30-20:00 JST) -->
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>30</integer></dict>
+    <!-- Saturday 11:30 JST (after Saturday morning stock stream) -->
     <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
   </array>
   <key>StandardOutPath</key>

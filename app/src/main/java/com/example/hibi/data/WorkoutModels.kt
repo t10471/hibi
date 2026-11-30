@@ -67,3 +67,20 @@ data class WorkoutLog(
     val geminiFeedback: String? = null,
     val createdAt: String? = null,
 )
+
+@Serializable
+data class WorkoutVideoBrief(
+    val videoId: String = "",
+    val channelId: String = "",
+    val channelName: String = "",
+    val channelHandle: String = "",
+    val title: String = "",
+    val url: String = "",
+    val published: String = "",
+    val category: String = "",
+    val summary: String = "",
+    val keyTakeaways: List<String> = emptyList(),
+    val targetMusclesOrTopics: List<String> = emptyList(),
+    val cautions: List<String> = emptyList(),
+    val updatedAt: String = "",
+)
