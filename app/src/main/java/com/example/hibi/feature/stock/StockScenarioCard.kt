@@ -185,7 +185,10 @@ internal fun StockScenarioCard(
                         shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(
-                            text = verdictMeta.badgeLabel,
+                            text = buildString {
+                                append(verdictMeta.badgeLabel)
+                                if (scenario.latestScore != null) append(" (${scenario.latestScore}点)")
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = verdictMeta.fgColor,
@@ -221,7 +224,7 @@ internal fun StockScenarioCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (verdictMeta != null || verdictReason != null) {
+            if (verdictMeta != null || verdictReason != null || scenario.latestScore != null || scenario.latestScoreBreakdown != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -232,7 +235,7 @@ internal fun StockScenarioCard(
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (verdictMeta != null) {
                             Text(
@@ -249,6 +252,10 @@ internal fun StockScenarioCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
+                        ScoreBreakdownView(
+                            score = scenario.latestScore,
+                            breakdown = scenario.latestScoreBreakdown,
+                        )
                     }
                 }
             }

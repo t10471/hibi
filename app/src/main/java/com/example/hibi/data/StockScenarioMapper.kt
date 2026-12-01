@@ -51,10 +51,36 @@ object StockScenarioMapper {
             fullText = fullText,
             latestVerdict = data["latestVerdict"] as? String,
             latestVerdictReason = data["latestVerdictReason"] as? String,
+            latestScore = (data["latestScore"] as? Number)?.toInt(),
+            latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
             latestCheckedAt = data["latestCheckedAt"] as? String,
             createdAt = createdAt,
         )
     }.getOrNull()
+
+    fun parseScoreBreakdown(raw: Any?): ScoreBreakdown? {
+        val m = raw as? Map<*, *> ?: return null
+        val breakdown = ScoreBreakdown(
+            price = (m["price"] as? Number)?.toInt(),
+            timing = (m["timing"] as? Number)?.toInt(),
+            technical = (m["technical"] as? Number)?.toInt(),
+            event = (m["event"] as? Number)?.toInt(),
+            fundamental = (m["fundamental"] as? Number)?.toInt(),
+        )
+        return if (
+            listOf(
+                breakdown.price,
+                breakdown.timing,
+                breakdown.technical,
+                breakdown.event,
+                breakdown.fundamental,
+            ).any { it != null }
+        ) {
+            breakdown
+        } else {
+            null
+        }
+    }
 
     /**
      * Merges Firestore scenarios with local persisted [isDone] and [isNotified] flags,

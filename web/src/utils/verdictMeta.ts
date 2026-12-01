@@ -1,10 +1,31 @@
-import { ActionVerdict, ScenarioStatus, StockScenario } from '../types';
+import { ActionVerdict, ScenarioStatus, ScoreBreakdown, StockScenario } from '../types';
 
 export function effectiveStatus(sc: Pick<StockScenario, 'status' | 'steps'>): ScenarioStatus {
-  if (sc.status === 'HOLDING' || sc.status === 'WATCH' || sc.status === 'ARCHIVED') {
-    return sc.status;
+  if (sc.status === 'ARCHIVED') {
+    return 'ARCHIVED';
   }
-  return sc.steps?.some((s) => s.isDone) ? 'HOLDING' : 'WATCH';
+  if (sc.status === 'HOLDING' || sc.steps?.some((s) => s.isDone)) {
+    return 'HOLDING';
+  }
+  return 'WATCH';
+}
+
+export const SCORE_AXES: { key: keyof ScoreBreakdown; label: string; max: number }[] = [
+  { key: 'price', label: '価格', max: 30 },
+  { key: 'timing', label: '時期', max: 15 },
+  { key: 'technical', label: 'チャート', max: 20 },
+  { key: 'event', label: 'イベント', max: 15 },
+  { key: 'fundamental', label: '前提', max: 20 },
+];
+
+export function scoreColorMeta(score: number): { bg: string; color: string; border: string; tierLabel: string } {
+  if (score >= 70) {
+    return { bg: '#dcfce7', color: '#166534', border: '#86efac', tierLabel: '買い好機ライン達成 (70+)' };
+  }
+  if (score >= 55) {
+    return { bg: '#fef3c7', color: '#92400e', border: '#fde68a', tierLabel: 'あと一歩で買い時 (55〜69)' };
+  }
+  return { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1', tierLabel: '待機圏 (54以下)' };
 }
 
 export function statusMeta(status: ScenarioStatus): { label: string; bg: string; color: string } {

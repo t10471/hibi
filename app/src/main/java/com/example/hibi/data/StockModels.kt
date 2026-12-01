@@ -17,6 +17,18 @@ data class BuyStep(
     val isDone: Boolean = false, // 買ったかどうかのチェック
 )
 
+@Serializable
+data class ScoreBreakdown(
+    val price: Int? = null,
+    val timing: Int? = null,
+    val technical: Int? = null,
+    val event: Int? = null,
+    val fundamental: Int? = null,
+) {
+    val computedTotal: Int
+        get() = (price ?: 0) + (timing ?: 0) + (technical ?: 0) + (event ?: 0) + (fundamental ?: 0)
+}
+
 /**
  * 投資シナリオ全体
  */
@@ -37,6 +49,8 @@ data class StockScenario(
     val fullText: String = "",       // 壁打ち全文
     val latestVerdict: String? = null,
     val latestVerdictReason: String? = null,
+    val latestScore: Int? = null,
+    val latestScoreBreakdown: ScoreBreakdown? = null,
     val latestCheckedAt: String? = null,
     val createdAt: String = "",
 ) {
@@ -45,9 +59,11 @@ data class StockScenario(
         get() = "https://www.google.com/finance/quote/$symbol:$market"
 
     val effectiveStatus: String
-        get() = when (status.uppercase()) {
-            "HOLDING", "WATCH", "ARCHIVED" -> status.uppercase()
-            else -> if (steps.any { it.isDone }) "HOLDING" else "WATCH"
+        get() {
+            val normalized = status.uppercase()
+            if (normalized == "ARCHIVED") return "ARCHIVED"
+            if (normalized == "HOLDING" || steps.any { it.isDone }) return "HOLDING"
+            return "WATCH"
         }
 }
 
@@ -57,6 +73,8 @@ data class StockReportVerdict(
     val status: String = "",
     val verdict: String = "WAIT",
     val oneLiner: String = "",
+    val score: Int? = null,
+    val scoreBreakdown: ScoreBreakdown? = null,
 )
 
 @Serializable

@@ -31,10 +31,43 @@ def now_jst() -> dt.datetime:
 def effective_scenario_status(doc_dict: dict[str, Any]) -> str:
     """Resolve effective HOLDING/WATCH/ARCHIVED status from explicit status or done steps."""
     raw = str(doc_dict.get("status") or "").upper().strip()
-    if raw in {"HOLDING", "WATCH", "ARCHIVED"}:
-        return raw
+    if raw == "ARCHIVED":
+        return "ARCHIVED"
     steps = doc_dict.get("steps") or []
-    return "HOLDING" if any(bool(s.get("isDone")) for s in steps if isinstance(s, dict)) else "WATCH"
+    has_done = any(bool(s.get("isDone")) for s in steps if isinstance(s, dict))
+    if raw == "HOLDING" or has_done:
+        return "HOLDING"
+    return "WATCH"
+
+
+SCORE_AXIS_MAX: dict[str, int] = {
+    "price": 30,
+    "timing": 15,
+    "technical": 20,
+    "event": 15,
+    "fundamental": 20,
+}
+
+
+def _clamp_int(val: Any, low: int, high: int) -> int | None:
+    try:
+        num = int(round(float(val)))
+        return max(low, min(high, num))
+    except (TypeError, ValueError):
+        return None
+
+
+def normalize_score_breakdown(raw_breakdown: Any) -> dict[str, int] | None:
+    """Normalize the 5-axis buy-timing breakdown dict into bounded integers."""
+    if not isinstance(raw_breakdown, dict):
+        return None
+    normalized: dict[str, int] = {}
+    for key, max_val in SCORE_AXIS_MAX.items():
+        if key in raw_breakdown:
+            clamped = _clamp_int(raw_breakdown.get(key), 0, max_val)
+            if clamped is not None:
+                normalized[key] = clamped
+    return normalized if len(normalized) >= 3 else None
 
 
 def _resolve_notify_date(raw_date: str, offset_days: int, base_date: dt.date) -> str:
@@ -262,6 +295,14 @@ def parse_action_payload(
                 "verdict": verdict,
                 "oneLiner": str(item.get("oneLiner", "")).strip(),
             }
+            breakdown = normalize_score_breakdown(item.get("scoreBreakdown"))
+            raw_score = _clamp_int(item.get("score"), 0, 100)
+            if breakdown is not None:
+                action_entry["scoreBreakdown"] = breakdown
+                if raw_score is None:
+                    raw_score = min(100, sum(breakdown.values()))
+            if raw_score is not None:
+                action_entry["score"] = raw_score
             updated_steps = normalize_steps(item.get("updatedSteps"), base_date=base_date)
             if updated_steps:
                 action_entry["updatedSteps"] = updated_steps

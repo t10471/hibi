@@ -22,6 +22,14 @@ export type ActionVerdict =
   | 'WAIT'
   | 'ABORT';
 
+export interface ScoreBreakdown {
+  price?: number;       // 価格水準・押し目度 (0-30)
+  timing?: number;      // 時期・分割適性 (0-15)
+  technical?: number;   // 下げ止まり・チャート (0-20)
+  event?: number;       // イベント安全度 (0-15)
+  fundamental?: number; // 業績・投資前提 (0-20)
+}
+
 export interface StockScenario {
   id?: string;
   symbol: string;         // 例: "NFLX", "7203"
@@ -38,6 +46,8 @@ export interface StockScenario {
   fullText: string;       // 壁打ち全文
   latestVerdict?: ActionVerdict;
   latestVerdictReason?: string;
+  latestScore?: number;
+  latestScoreBreakdown?: ScoreBreakdown;
   latestCheckedAt?: string;
   createdAt?: string;
 }
@@ -47,6 +57,8 @@ export interface StockReportVerdict {
   status?: ScenarioStatus;
   verdict: ActionVerdict;
   oneLiner: string;
+  score?: number;
+  scoreBreakdown?: ScoreBreakdown;
 }
 
 export interface NewWatchCandidate {

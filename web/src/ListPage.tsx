@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { ScoreBreakdownBar } from './components/ScoreBreakdownBar';
 import { db } from './firebase';
 import { useStockScenarios } from './hooks/useStockScenarios';
 import { ScenarioStatus, StockScenario } from './types';
@@ -181,7 +182,9 @@ export function ListPage() {
                             border: `1px solid ${badge.border}`,
                           }}
                         >
-                          {badge.label} {sc.latestCheckedAt ? `(${sc.latestCheckedAt})` : ''}
+                          {badge.label}
+                          {typeof sc.latestScore === 'number' ? ` (${sc.latestScore}点)` : ''}{' '}
+                          {sc.latestCheckedAt ? `(${sc.latestCheckedAt})` : ''}
                         </span>
                       ) : st !== 'ARCHIVED' ? (
                         <span
@@ -200,7 +203,7 @@ export function ListPage() {
                       ) : null}
                     </h3>
                     <div style={{ fontSize: 13, color: '#1d4ed8', fontWeight: 'bold' }}>{sc.targetHorizon}</div>
-                    {sc.latestVerdictReason && (
+                    {(sc.latestVerdictReason || typeof sc.latestScore === 'number' || sc.latestScoreBreakdown) && (
                       <div
                         style={{
                           fontSize: 12,
@@ -208,12 +211,15 @@ export function ListPage() {
                           background: '#f8fafc',
                           border: '1px solid #e2e8f0',
                           borderRadius: 6,
-                          padding: '6px 10px',
+                          padding: '8px 10px',
                           marginTop: 6,
                           fontWeight: 500,
+                          display: 'grid',
+                          gap: 6,
                         }}
                       >
-                        🤖 AI最新診断: {sc.latestVerdictReason}
+                        {sc.latestVerdictReason && <div>🤖 AI最新診断: {sc.latestVerdictReason}</div>}
+                        <ScoreBreakdownBar score={sc.latestScore} breakdown={sc.latestScoreBreakdown} />
                       </div>
                     )}
                   </div>

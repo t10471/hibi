@@ -3,6 +3,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc,
 import { db } from '../firebase';
 import { NewWatchCandidate, StockReport } from '../types';
 import { MarkdownView } from '../components/MarkdownView';
+import { ScoreBreakdownBar } from '../components/ScoreBreakdownBar';
 import { useStockScenarios } from '../hooks/useStockScenarios';
 import { buildWatchCandidateGeminiPrompt, GEMINI_WEB_APP_URL } from '../utils/geminiPrompt';
 import { parseReportOverview, OverviewSector } from '../utils/reportOverview';
@@ -46,6 +47,7 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
   const [openPromptKey, setOpenPromptKey] = useState<string | null>(null);
+  const [openScoresReportId, setOpenScoresReportId] = useState<string | null>(null);
   const [watchActionBanner, setWatchActionBanner] = useState<{
     reportKey: string;
     symbol: string;
@@ -637,54 +639,118 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
 
                 {/* Action / verdict chips */}
                 {report.verdicts && report.verdicts.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                    {report.verdicts.map((v, i) => {
-                      const st = verdictStyle(v.verdict);
-                      const symUpper = v.symbol.trim().toUpperCase();
-                      const isUnownedWatch = watchSymbols.has(symUpper) && !holdingSymbols.has(symUpper);
-                      return (
-                        <span
-                          key={`${v.symbol}_${i}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 11,
-                            background: st.bg,
-                            color: st.color,
-                            border: `1px solid ${st.border}`,
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontWeight: 'bold',
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {report.verdicts.map((v, i) => {
+                        const st = verdictStyle(v.verdict);
+                        const symUpper = v.symbol.trim().toUpperCase();
+                        const isUnownedWatch = watchSymbols.has(symUpper) && !holdingSymbols.has(symUpper);
+                        return (
+                          <span
+                            key={`${v.symbol}_${i}`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              fontSize: 11,
+                              background: st.bg,
+                              color: st.color,
+                              border: `1px solid ${st.border}`,
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              fontWeight: 'bold',
+                            }}
+                            title={v.oneLiner}
+                          >
+                            <span>
+                              {v.symbol}: {st.label}
+                              {typeof v.score === 'number' ? ` (${v.score}点)` : ''}
+                            </span>
+                            {isUnownedWatch && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDeleteBySymbol(v.symbol);
+                                }}
+                                title="保有していないWatch銘柄を削除"
+                                style={{
+                                  background: 'rgba(255,255,255,0.75)',
+                                  border: `1px solid ${st.border}`,
+                                  color: '#dc2626',
+                                  borderRadius: 4,
+                                  padding: '0 4px',
+                                  fontSize: 10,
+                                  lineHeight: '14px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                🗑️
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
+                      {report.verdicts.some((v) => typeof v.score === 'number' || Boolean(v.scoreBreakdown)) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const key = report.id || report.date;
+                            setOpenScoresReportId(openScoresReportId === key ? null : key);
                           }}
-                          title={v.oneLiner}
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 'bold',
+                            background: '#eef2ff',
+                            color: '#4338ca',
+                            border: '1px solid #c7d2fe',
+                            borderRadius: 6,
+                            padding: '3px 9px',
+                            cursor: 'pointer',
+                          }}
                         >
-                          <span>{v.symbol}: {st.label}</span>
-                          {isUnownedWatch && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleDeleteBySymbol(v.symbol);
-                              }}
-                              title="保有していないWatch銘柄を削除"
-                              style={{
-                                background: 'rgba(255,255,255,0.75)',
-                                border: `1px solid ${st.border}`,
-                                color: '#dc2626',
-                                borderRadius: 4,
-                                padding: '0 4px',
-                                fontSize: 10,
-                                lineHeight: '14px',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              🗑️
-                            </button>
-                          )}
-                        </span>
-                      );
-                    })}
+                          {openScoresReportId === (report.id || report.date)
+                            ? '▲ スコア内訳を閉じる'
+                            : '📊 スコア内訳を見る'}
+                        </button>
+                      )}
+                    </div>
+
+                    {openScoresReportId === (report.id || report.date) && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          marginTop: 8,
+                          padding: 10,
+                          background: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 8,
+                          display: 'grid',
+                          gap: 8,
+                        }}
+                      >
+                        {report.verdicts.map((v, idx) => (
+                          <div
+                            key={`score_${v.symbol}_${idx}`}
+                            style={{
+                              background: 'white',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: 6,
+                              padding: '8px 10px',
+                              display: 'grid',
+                              gap: 5,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: 12, color: '#0f172a' }}>{v.symbol}</strong>
+                              <span style={{ fontSize: 11, color: '#475569' }}>{v.oneLiner}</span>
+                            </div>
+                            <ScoreBreakdownBar score={v.score} breakdown={v.scoreBreakdown} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 

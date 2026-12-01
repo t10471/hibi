@@ -76,6 +76,8 @@ class StockFirestoreDataSource {
                                     status = m["status"] as? String ?: "",
                                     verdict = m["verdict"] as? String ?: "WAIT",
                                     oneLiner = m["oneLiner"] as? String ?: "",
+                                    score = (m["score"] as? Number)?.toInt(),
+                                    scoreBreakdown = StockScenarioMapper.parseScoreBreakdown(m["scoreBreakdown"]),
                                 )
                             }
                             val rawCandidates = data["newWatchCandidates"] as? List<*> ?: emptyList<Any>()

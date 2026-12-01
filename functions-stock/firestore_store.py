@@ -290,6 +290,7 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
     symbol_to_doc_ref: dict[str, Any] = {}
     symbol_to_existing_steps: dict[str, list[dict[str, Any]]] = {}
     symbol_to_horizon: dict[str, str] = {}
+    symbol_to_status: dict[str, str] = {}
     active_count = 0
 
     for doc in scenario_docs:
@@ -310,6 +311,7 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
             symbol_to_doc_ref[sym_key] = doc.reference
             symbol_to_existing_steps[sym_key] = raw_steps
             symbol_to_horizon[sym_key] = str(d.get("targetHorizon", "")).strip()
+            symbol_to_status[sym_key] = st
             existing_symbols.append(f"{name} ({symbol}:{market}) [{st}]")
 
         steps_desc = []
@@ -356,6 +358,7 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         "symbol_to_doc_ref": symbol_to_doc_ref,
         "symbol_to_existing_steps": symbol_to_existing_steps,
         "symbol_to_horizon": symbol_to_horizon,
+        "symbol_to_status": symbol_to_status,
         "active_count": active_count,
     }
 

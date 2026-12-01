@@ -94,19 +94,26 @@ class StockPipelineTest(unittest.TestCase):
 
     def test_parse_action_payload_and_effective_status(self) -> None:
         self.assertEqual(effective_scenario_status({"status": "HOLDING"}), "HOLDING")
+        # Even if legacy/stale status == "WATCH", done step means HOLDING unless ARCHIVED.
+        self.assertEqual(effective_scenario_status({"status": "WATCH", "steps": [{"isDone": True}]}), "HOLDING")
+        self.assertEqual(effective_scenario_status({"status": "ARCHIVED", "steps": [{"isDone": True}]}), "ARCHIVED")
         self.assertEqual(effective_scenario_status({"steps": [{"isDone": True}]}), "HOLDING")
         self.assertEqual(effective_scenario_status({"steps": [{"isDone": False}]}), "WATCH")
 
         raw = (
             "## アクション判断\n本文\n\n"
             "```json\n"
-            '{"actions": [{"symbol": "GOOGL", "status": "HOLDING", "verdict": "add", "oneLiner": "押し目"}], '
+            '{"actions": [{"symbol": "GOOGL", "status": "HOLDING", "verdict": "add", "score": 76, '
+            '"scoreBreakdown": {"price": 25, "timing": 12, "technical": 14, "event": 9, "fundamental": 16}, "oneLiner": "押し目"}], '
             '"newWatchCandidates": [{"symbol": "TSM", "market": "NYSE", "name": "TSMC", "targetHorizon": "$180", "reason": "AI需要"}]}\n'
             "```"
         )
         actions, candidates = parse_action_payload(raw)
         self.assertEqual(len(actions), 1)
         self.assertEqual(actions[0]["verdict"], "ADD")
+        self.assertEqual(actions[0]["score"], 76)
+        self.assertEqual(actions[0]["scoreBreakdown"]["price"], 25)
+        self.assertEqual(actions[0]["scoreBreakdown"]["event"], 9)
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidates[0]["symbol"], "TSM")
         self.assertEqual(strip_verdicts_block(raw), "## アクション判断\n本文")

@@ -300,6 +300,7 @@ private fun StockReportCard(
             }
 
             var selectedVerdict by remember(report.id) { mutableStateOf<StockReportVerdict?>(null) }
+            var showAllScores by remember(report.id) { mutableStateOf(false) }
             if (report.verdicts.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -327,7 +328,10 @@ private fun StockReportCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Text(
-                                    text = "${v.symbol}: ${meta.badgeLabel}",
+                                    text = buildString {
+                                        append("${v.symbol}: ${meta.badgeLabel}")
+                                        if (v.score != null) append(" (${v.score}点)")
+                                    },
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = meta.fgColor,
@@ -341,6 +345,61 @@ private fun StockReportCard(
                                             .size(14.dp)
                                             .clickable { onRequestDeleteSymbol(v.symbol) },
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (report.verdicts.any { it.score != null || it.scoreBreakdown != null }) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFEEF2FF),
+                        border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .clickable { showAllScores = !showAllScores },
+                    ) {
+                        Text(
+                            text = if (showAllScores) "▲ スコア内訳を閉じる" else "📊 全銘柄のスコア内訳を見る",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4338CA),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                    AnimatedVisibility(visible = showAllScores) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            report.verdicts.forEach { v ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = v.symbol,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0F172A),
+                                        )
+                                        if (v.oneLiner.isNotBlank()) {
+                                            Text(
+                                                text = v.oneLiner,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF475569),
+                                            )
+                                        }
+                                        ScoreBreakdownView(score = v.score, breakdown = v.scoreBreakdown)
+                                    }
                                 }
                             }
                         }
@@ -373,6 +432,11 @@ private fun StockReportCard(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
+                            ScoreBreakdownView(
+                                score = v.score,
+                                breakdown = v.scoreBreakdown,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                     }
                 }
