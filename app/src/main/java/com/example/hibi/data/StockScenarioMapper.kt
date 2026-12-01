@@ -51,8 +51,12 @@ object StockScenarioMapper {
             fullText = fullText,
             latestVerdict = data["latestVerdict"] as? String,
             latestVerdictReason = data["latestVerdictReason"] as? String,
+            latestPrice = data["latestPrice"] as? String,
             latestScore = (data["latestScore"] as? Number)?.toInt(),
             latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
+            latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
+            latestGateReasons = (data["latestGateReasons"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
+            latestEntryTier = data["latestEntryTier"] as? String,
             latestCheckedAt = data["latestCheckedAt"] as? String,
             createdAt = createdAt,
         )

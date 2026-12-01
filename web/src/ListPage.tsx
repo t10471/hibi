@@ -4,9 +4,13 @@ import { ScoreBreakdownBar } from './components/ScoreBreakdownBar';
 import { db } from './firebase';
 import { useStockScenarios } from './hooks/useStockScenarios';
 import { ScenarioStatus, StockScenario } from './types';
-import { effectiveStatus, statusMeta, verdictBadgeMeta } from './utils/verdictMeta';
+import { effectiveStatus, extractCurrentPrice, statusMeta, verdictBadgeMeta } from './utils/verdictMeta';
 
-export function ListPage() {
+interface ListPageProps {
+  onOpenGuide?: () => void;
+}
+
+export function ListPage({ onOpenGuide }: ListPageProps) {
   const { scenarios, loading } = useStockScenarios();
   const [statusFilter, setStatusFilter] = useState<'ALL' | ScenarioStatus>('ALL');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -202,7 +206,28 @@ export function ListPage() {
                         </span>
                       ) : null}
                     </h3>
-                    <div style={{ fontSize: 13, color: '#1d4ed8', fontWeight: 'bold' }}>{sc.targetHorizon}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+                      <div style={{ fontSize: 13, color: '#1d4ed8', fontWeight: 'bold' }}>{sc.targetHorizon}</div>
+                      {(() => {
+                        const curPrice = extractCurrentPrice(sc.latestPrice, sc.latestVerdictReason);
+                        if (!curPrice) return null;
+                        return (
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 'bold',
+                              color: '#0369a1',
+                              background: '#e0f2fe',
+                              border: '1px solid #bae6fd',
+                              borderRadius: 999,
+                              padding: '1px 9px',
+                            }}
+                          >
+                            💵 現在: {curPrice}
+                          </span>
+                        );
+                      })()}
+                    </div>
                     {(sc.latestVerdictReason || typeof sc.latestScore === 'number' || sc.latestScoreBreakdown) && (
                       <div
                         style={{
@@ -219,7 +244,13 @@ export function ListPage() {
                         }}
                       >
                         {sc.latestVerdictReason && <div>🤖 AI最新診断: {sc.latestVerdictReason}</div>}
-                        <ScoreBreakdownBar score={sc.latestScore} breakdown={sc.latestScoreBreakdown} />
+                        <ScoreBreakdownBar
+                          score={sc.latestScore}
+                          breakdown={sc.latestScoreBreakdown}
+                          gateBlocked={sc.latestGateBlocked}
+                          gateReasons={sc.latestGateReasons}
+                          onOpenGuide={onOpenGuide}
+                        />
                       </div>
                     )}
                   </div>

@@ -4,10 +4,11 @@ import { db } from '../firebase';
 import { NewWatchCandidate, StockReport } from '../types';
 import { MarkdownView } from '../components/MarkdownView';
 import { ScoreBreakdownBar } from '../components/ScoreBreakdownBar';
+import { ScoringLogicPanel } from '../components/ScoringLogicPanel';
 import { useStockScenarios } from '../hooks/useStockScenarios';
 import { buildWatchCandidateGeminiPrompt, GEMINI_WEB_APP_URL } from '../utils/geminiPrompt';
 import { parseReportOverview, OverviewSector } from '../utils/reportOverview';
-import { effectiveStatus, verdictBadgeMeta } from '../utils/verdictMeta';
+import { effectiveStatus, extractCurrentPrice, verdictBadgeMeta } from '../utils/verdictMeta';
 import {
   emptyMonthlyUsage,
   formatCostJpy,
@@ -38,9 +39,10 @@ function sectorBadgeColors(tone: OverviewSector['tone']): { bg: string; color: s
 
 interface StockReportsPageProps {
   onOpenScenarioList?: () => void;
+  onOpenGuide?: () => void;
 }
 
-export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) {
+export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockReportsPageProps) {
   const [reports, setReports] = useState<StockReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<ReportFilter>('all');
@@ -367,6 +369,8 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
       })()}
 
       {/* フィルタ */}
+      <ScoringLogicPanel onOpenGuide={onOpenGuide} />
+
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
         {[
           { id: 'all', label: 'すべて' },
@@ -645,6 +649,7 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
                         const st = verdictStyle(v.verdict);
                         const symUpper = v.symbol.trim().toUpperCase();
                         const isUnownedWatch = watchSymbols.has(symUpper) && !holdingSymbols.has(symUpper);
+                        const curPrice = extractCurrentPrice(v.currentPrice, v.oneLiner);
                         return (
                           <span
                             key={`${v.symbol}_${i}`}
@@ -663,7 +668,8 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
                             title={v.oneLiner}
                           >
                             <span>
-                              {v.symbol}: {st.label}
+                              {v.symbol}
+                              {curPrice ? ` ${curPrice}` : ''}: {st.label}
                               {typeof v.score === 'number' ? ` (${v.score}点)` : ''}
                             </span>
                             {isUnownedWatch && (
@@ -730,25 +736,51 @@ export function StockReportsPage({ onOpenScenarioList }: StockReportsPageProps) 
                           gap: 8,
                         }}
                       >
-                        {report.verdicts.map((v, idx) => (
-                          <div
-                            key={`score_${v.symbol}_${idx}`}
-                            style={{
-                              background: 'white',
-                              border: '1px solid #e2e8f0',
-                              borderRadius: 6,
-                              padding: '8px 10px',
-                              display: 'grid',
-                              gap: 5,
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              <strong style={{ fontSize: 12, color: '#0f172a' }}>{v.symbol}</strong>
-                              <span style={{ fontSize: 11, color: '#475569' }}>{v.oneLiner}</span>
+                        {report.verdicts.map((v, idx) => {
+                          const curPrice = extractCurrentPrice(v.currentPrice, v.oneLiner);
+                          return (
+                            <div
+                              key={`score_${v.symbol}_${idx}`}
+                              style={{
+                                background: 'white',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: 6,
+                                padding: '8px 10px',
+                                display: 'grid',
+                                gap: 5,
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <strong style={{ fontSize: 12, color: '#0f172a' }}>{v.symbol}</strong>
+                                  {curPrice && (
+                                    <span
+                                      style={{
+                                        fontSize: 11,
+                                        fontWeight: 'bold',
+                                        color: '#0369a1',
+                                        background: '#e0f2fe',
+                                        border: '1px solid #bae6fd',
+                                        borderRadius: 999,
+                                        padding: '1px 7px',
+                                      }}
+                                    >
+                                      💵 {curPrice}
+                                    </span>
+                                  )}
+                                </div>
+                                <span style={{ fontSize: 11, color: '#475569' }}>{v.oneLiner}</span>
+                              </div>
+                              <ScoreBreakdownBar
+                                score={v.score}
+                                breakdown={v.scoreBreakdown}
+                                gateBlocked={v.gateBlocked}
+                                gateReasons={v.gateReasons}
+                                onOpenGuide={onOpenGuide}
+                              />
                             </div>
-                            <ScoreBreakdownBar score={v.score} breakdown={v.scoreBreakdown} />
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

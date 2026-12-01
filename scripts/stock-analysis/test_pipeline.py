@@ -104,7 +104,7 @@ class StockPipelineTest(unittest.TestCase):
             "## アクション判断\n本文\n\n"
             "```json\n"
             '{"actions": [{"symbol": "GOOGL", "status": "HOLDING", "verdict": "add", "score": 76, '
-            '"scoreBreakdown": {"price": 25, "timing": 12, "technical": 14, "event": 9, "fundamental": 16}, "oneLiner": "押し目"}], '
+            '"scoreBreakdown": {"price": 25, "timing": 12, "technical": 14, "event": 9, "fundamental": 16}, "oneLiner": "現在$281.50(+1.2%)押し目"}], '
             '"newWatchCandidates": [{"symbol": "TSM", "market": "NYSE", "name": "TSMC", "targetHorizon": "$180", "reason": "AI需要"}]}\n'
             "```"
         )
@@ -112,6 +112,29 @@ class StockPipelineTest(unittest.TestCase):
         self.assertEqual(len(actions), 1)
         self.assertEqual(actions[0]["verdict"], "ADD")
         self.assertEqual(actions[0]["score"], 76)
+        self.assertEqual(actions[0]["entryTier"], "FULL")
+        self.assertFalse(actions[0]["gateBlocked"])
+        self.assertEqual(actions[0]["currentPrice"], "$281.50(+1.2%)")
+
+        # Gate enforcement: even if total score >= 70, low chart/event/fundamental blocks BUY/ADD & caps score at 59.
+        gate_raw = (
+            "```json\n"
+            '{"actions": ['
+            '{"symbol": "FALL", "status": "WATCH", "verdict": "BUY", "score": 72, '
+            '"scoreBreakdown": {"price": 30, "timing": 14, "technical": 8, "event": 12, "fundamental": 18}, "oneLiner": "急落"}, '
+            '{"symbol": "TRIAL", "status": "WATCH", "verdict": "BUY", "score": 65, '
+            '"scoreBreakdown": {"price": 20, "timing": 11, "technical": 12, "event": 8, "fundamental": 14}, "oneLiner": "打診"}'
+            ']}\n'
+            "```"
+        )
+        gated_actions, _ = parse_action_payload(gate_raw)
+        self.assertEqual(gated_actions[0]["verdict"], "WATCH")
+        self.assertEqual(gated_actions[0]["score"], 59)
+        self.assertTrue(gated_actions[0]["gateBlocked"])
+        self.assertEqual(gated_actions[0]["entryTier"], "BLOCKED")
+        self.assertEqual(gated_actions[1]["verdict"], "BUY")
+        self.assertEqual(gated_actions[1]["entryTier"], "TRIAL")
+        self.assertFalse(gated_actions[1]["gateBlocked"])
         self.assertEqual(actions[0]["scoreBreakdown"]["price"], 25)
         self.assertEqual(actions[0]["scoreBreakdown"]["event"], 9)
         self.assertEqual(len(candidates), 1)

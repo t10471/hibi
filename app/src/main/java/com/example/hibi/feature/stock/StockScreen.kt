@@ -83,6 +83,7 @@ fun StockScreen(
                     "📊 シナリオ (${scenarios.size})",
                     "📚 ナレッジ (${knowledgeList.size})",
                     "🤖 レポート (${reports.size})",
+                    "📖 見方",
                 ).forEachIndexed { idx, label ->
                     Tab(
                         selected = activeSubTab == idx,
@@ -93,7 +94,7 @@ fun StockScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                             )
                         },
                     )
@@ -177,6 +178,7 @@ fun StockScreen(
                                             vm.updateHoldingDetails(scenario.id, qty, avg, note)
                                         },
                                         onDeleteScenario = { vm.deleteScenario(scenario.id) },
+                                        onOpenGuide = { activeSubTab = 3 },
                                         onStartConsultation = {
                                             if (geminiApiKey.isNullOrBlank()) {
                                                 showApiKeyDialog = true
@@ -230,8 +232,14 @@ fun StockScreen(
                             onArchiveSymbol = vm::archiveBySymbol,
                             onDeleteSymbol = vm::deleteBySymbol,
                             onDelete = vm::deleteReport,
+                            onOpenGuide = { activeSubTab = 3 },
                         )
                     }
+
+                    3 -> StockGuideView(
+                        onOpenScenarios = { activeSubTab = 0 },
+                        onOpenReports = { activeSubTab = 2 },
+                    )
                 }
 
                 if (showApiKeyDialog) {

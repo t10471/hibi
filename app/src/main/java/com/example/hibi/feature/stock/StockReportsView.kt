@@ -60,6 +60,7 @@ import com.example.hibi.data.NewWatchCandidate
 import com.example.hibi.data.StockAutomationSettings
 import com.example.hibi.data.StockReport
 import com.example.hibi.data.StockReportVerdict
+import com.example.hibi.data.extractCurrentPrice
 import kotlin.math.roundToLong
 
 @Composable
@@ -76,6 +77,7 @@ fun StockReportsView(
     onArchiveSymbol: (String) -> Unit,
     onDeleteSymbol: (String) -> Unit,
     onDelete: (StockReport) -> Unit,
+    onOpenGuide: (() -> Unit)? = null,
 ) {
     var filter by remember { mutableStateOf("all") }
     var deletingReport by remember { mutableStateOf<StockReport?>(null) }
@@ -97,6 +99,10 @@ fun StockReportsView(
                 onToggleAutomation = onToggleAutomation,
                 onUpdateBudgetJpy = onUpdateBudgetJpy,
             )
+        }
+
+        item {
+            ScoringLogicCard(onOpenGuide = onOpenGuide)
         }
 
         item {
@@ -159,6 +165,7 @@ fun StockReportsView(
                     onToggleWatchCandidate = onToggleWatchCandidate,
                     onArchiveSymbol = onArchiveSymbol,
                     onRequestDeleteSymbol = { sym -> deletingSymbolProposal = sym },
+                    onOpenGuide = onOpenGuide,
                     onDelete = { deletingReport = report },
                 )
             }
@@ -218,6 +225,7 @@ private fun StockReportCard(
     onToggleWatchCandidate: (NewWatchCandidate, Boolean) -> Unit,
     onArchiveSymbol: (String) -> Unit,
     onRequestDeleteSymbol: (String) -> Unit,
+    onOpenGuide: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     var expanded by remember(report.id) { mutableStateOf(initiallyExpanded) }
@@ -327,9 +335,12 @@ private fun StockReportCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
+                                val curPrice = extractCurrentPrice(v.currentPrice, v.oneLiner)
                                 Text(
                                     text = buildString {
-                                        append("${v.symbol}: ${meta.badgeLabel}")
+                                        append(v.symbol)
+                                        if (curPrice.isNotBlank()) append(" $curPrice")
+                                        append(": ${meta.badgeLabel}")
                                         if (v.score != null) append(" (${v.score}点)")
                                     },
                                     fontSize = 11.sp,
@@ -381,16 +392,37 @@ private fun StockReportCard(
                                     border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
+                                    val curPrice = extractCurrentPrice(v.currentPrice, v.oneLiner)
                                     Column(
                                         modifier = Modifier.padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Text(
-                                            text = v.symbol,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0F172A),
-                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = v.symbol,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                            )
+                                            if (curPrice.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = Color(0xFFE0F2FE),
+                                                    border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                                                ) {
+                                                    Text(
+                                                        text = "💵 $curPrice",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF0369A1),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (v.oneLiner.isNotBlank()) {
                                             Text(
                                                 text = v.oneLiner,
@@ -398,7 +430,13 @@ private fun StockReportCard(
                                                 color = Color(0xFF475569),
                                             )
                                         }
-                                        ScoreBreakdownView(score = v.score, breakdown = v.scoreBreakdown)
+                                        ScoreBreakdownView(
+                                            score = v.score,
+                                            breakdown = v.scoreBreakdown,
+                                            gateBlocked = v.gateBlocked,
+                                            gateReasons = v.gateReasons,
+                                            onOpenGuide = onOpenGuide,
+                                        )
                                     }
                                 }
                             }
@@ -435,6 +473,9 @@ private fun StockReportCard(
                             ScoreBreakdownView(
                                 score = v.score,
                                 breakdown = v.scoreBreakdown,
+                                gateBlocked = v.gateBlocked,
+                                gateReasons = v.gateReasons,
+                                onOpenGuide = onOpenGuide,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }

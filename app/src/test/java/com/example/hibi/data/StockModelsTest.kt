@@ -38,4 +38,21 @@ class StockModelsTest {
         val sb = ScoreBreakdown(price = 24, timing = 11, technical = 13, event = 8, fundamental = 16)
         assertEquals(72, sb.computedTotal)
     }
+
+    @Test
+    fun extractsCurrentPriceFromExplicitOrOneLiner() {
+        assertEquals("$295.16 (+7.35%)", extractCurrentPrice("$295.16 (+7.35%)", "総合57点｜現在$290"))
+        assertEquals("$61.58(+1.1%)", extractCurrentPrice(null, "総合73点｜現在$61.58(+1.1%)と底打ち"))
+        assertEquals("2,873円(+1.7%)", extractCurrentPrice("", "総合66点｜現在2,873円(+1.7%)と3連騰"))
+        assertEquals("", extractCurrentPrice(null, "押し目待ち"))
+    }
+
+    @Test
+    fun detectsGateReasonsFromBreakdown() {
+        val blocked = ScoreBreakdown(price = 28, timing = 13, technical = 8, event = 4, fundamental = 16)
+        val reasons = detectGateReasons(blocked)
+        assertEquals(2, reasons.size)
+        val clean = ScoreBreakdown(price = 24, timing = 12, technical = 14, event = 9, fundamental = 16)
+        assertEquals(0, detectGateReasons(clean).size)
+    }
 }

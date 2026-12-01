@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hibi.data.BuyStep
 import com.example.hibi.data.StockScenario
+import com.example.hibi.data.extractCurrentPrice
 
 @Composable
 internal fun StockScenarioCard(
@@ -62,6 +63,7 @@ internal fun StockScenarioCard(
     onUpdateStatus: (String) -> Unit,
     onUpdateHoldingDetails: (String, String, String) -> Unit,
     onDeleteScenario: () -> Unit,
+    onOpenGuide: (() -> Unit)? = null,
     onStartConsultation: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -224,6 +226,23 @@ internal fun StockScenarioCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
+            val currentPrice = extractCurrentPrice(scenario.latestPrice, scenario.latestVerdictReason)
+            if (currentPrice.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFFE0F2FE),
+                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFBAE6FD)),
+                ) {
+                    Text(
+                        text = "💵 現在: $currentPrice",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color(0xFF0369A1),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
             if (verdictMeta != null || verdictReason != null || scenario.latestScore != null || scenario.latestScoreBreakdown != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
@@ -255,6 +274,9 @@ internal fun StockScenarioCard(
                         ScoreBreakdownView(
                             score = scenario.latestScore,
                             breakdown = scenario.latestScoreBreakdown,
+                            gateBlocked = scenario.latestGateBlocked,
+                            gateReasons = scenario.latestGateReasons,
+                            onOpenGuide = onOpenGuide,
                         )
                     }
                 }

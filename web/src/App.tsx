@@ -12,12 +12,13 @@ import { MedsPage } from './pages/MedsPage';
 import { SincePage } from './pages/SincePage';
 import { StockKnowledgePage } from './pages/StockKnowledgePage';
 import { StockReportsPage } from './pages/StockReportsPage';
+import { StockGuidePage } from './pages/StockGuidePage';
 import { GeminiCostBadge } from './components/GeminiCostBadge';
 import { ALLOWED_EMAIL } from './config/auth';
 import { WorkoutMenu } from './types';
 
 type MainSection = 'workout' | 'meds' | 'since' | 'stock';
-type StockSubTab = 'list' | 'reports' | 'register' | 'knowledge';
+type StockSubTab = 'list' | 'reports' | 'register' | 'knowledge' | 'guide';
 type WorkoutSubTab = 'menus' | 'import' | 'log' | 'history' | 'videos';
 
 const STOCK_SUB_ITEMS: { id: StockSubTab; icon: string; label: string }[] = [
@@ -25,6 +26,7 @@ const STOCK_SUB_ITEMS: { id: StockSubTab; icon: string; label: string }[] = [
   { id: 'reports', icon: '🤖', label: 'AI分析レポート' },
   { id: 'register', icon: '✏️', label: '新規シナリオ登録' },
   { id: 'knowledge', icon: '📚', label: '投資ナレッジ' },
+  { id: 'guide', icon: '📖', label: '見方ガイド' },
 ];
 
 const WORKOUT_SUB_ITEMS: { id: WorkoutSubTab; icon: string; label: string }[] = [
@@ -569,13 +571,21 @@ export function App() {
               ) : (
                 <>
                   {stockTab === 'list' ? (
-                    <ListPage />
+                    <ListPage onOpenGuide={() => setStockTab('guide')} />
                   ) : stockTab === 'reports' ? (
-                    <StockReportsPage onOpenScenarioList={() => setStockTab('list')} />
+                    <StockReportsPage
+                      onOpenScenarioList={() => setStockTab('list')}
+                      onOpenGuide={() => setStockTab('guide')}
+                    />
                   ) : stockTab === 'register' ? (
                     <RegisterPage onSuccess={() => setStockTab('list')} />
-                  ) : (
+                  ) : stockTab === 'knowledge' ? (
                     <StockKnowledgePage />
+                  ) : (
+                    <StockGuidePage
+                      onOpenScenarios={() => setStockTab('list')}
+                      onOpenReports={() => setStockTab('reports')}
+                    />
                   )}
                 </>
               )}

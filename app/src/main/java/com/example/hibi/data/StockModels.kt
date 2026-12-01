@@ -49,8 +49,12 @@ data class StockScenario(
     val fullText: String = "",       // 壁打ち全文
     val latestVerdict: String? = null,
     val latestVerdictReason: String? = null,
+    val latestPrice: String? = null,
     val latestScore: Int? = null,
     val latestScoreBreakdown: ScoreBreakdown? = null,
+    val latestGateBlocked: Boolean = false,
+    val latestGateReasons: List<String> = emptyList(),
+    val latestEntryTier: String? = null,
     val latestCheckedAt: String? = null,
     val createdAt: String = "",
 ) {
@@ -72,10 +76,43 @@ data class StockReportVerdict(
     val symbol: String = "",
     val status: String = "",
     val verdict: String = "WAIT",
+    val currentPrice: String = "",
     val oneLiner: String = "",
     val score: Int? = null,
     val scoreBreakdown: ScoreBreakdown? = null,
+    val gateBlocked: Boolean = false,
+    val gateReasons: List<String> = emptyList(),
+    val entryTier: String? = null,
 )
+
+fun detectGateReasons(
+    breakdown: ScoreBreakdown?,
+    explicitBlocked: Boolean = false,
+    explicitReasons: List<String> = emptyList(),
+): List<String> {
+    if (explicitReasons.isNotEmpty()) return explicitReasons
+    val reasons = mutableListOf<String>()
+    if (breakdown != null) {
+        breakdown.fundamental?.takeIf { it <= 10 }?.let { reasons.add("前提崩壊 (前提 $it/20)") }
+        breakdown.event?.takeIf { it <= 5 }?.let { reasons.add("重要イベント直前 (イベント $it/15)") }
+        breakdown.technical?.takeIf { it <= 9 }?.let { reasons.add("下げ止まり未確認 (チャート $it/20)") }
+    }
+    if (reasons.isEmpty() && explicitBlocked) {
+        reasons.add("ゲート条件に該当")
+    }
+    return reasons
+}
+
+private val CURRENT_PRICE_REGEX = Regex(
+    "現在(?:値|株価)?[:：]?\\s*([¥$]?[0-9,]+(?:\\.[0-9]+)?\\s*(?:円|ドル|USD)?(?:\\s*\\([+-]?[0-9.]+%\\))?)",
+)
+
+fun extractCurrentPrice(explicitPrice: String?, oneLiner: String?): String {
+    val cleaned = explicitPrice?.trim().orEmpty()
+    if (cleaned.isNotEmpty()) return cleaned
+    val match = CURRENT_PRICE_REGEX.find(oneLiner.orEmpty())
+    return match?.groupValues?.getOrNull(1)?.trim().orEmpty()
+}
 
 @Serializable
 data class NewWatchCandidate(

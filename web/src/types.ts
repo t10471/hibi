@@ -46,8 +46,12 @@ export interface StockScenario {
   fullText: string;       // 壁打ち全文
   latestVerdict?: ActionVerdict;
   latestVerdictReason?: string;
+  latestPrice?: string;
   latestScore?: number;
   latestScoreBreakdown?: ScoreBreakdown;
+  latestGateBlocked?: boolean;
+  latestGateReasons?: string[];
+  latestEntryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
   latestCheckedAt?: string;
   createdAt?: string;
 }
@@ -56,9 +60,13 @@ export interface StockReportVerdict {
   symbol: string;
   status?: ScenarioStatus;
   verdict: ActionVerdict;
+  currentPrice?: string;
   oneLiner: string;
   score?: number;
   scoreBreakdown?: ScoreBreakdown;
+  gateBlocked?: boolean;
+  gateReasons?: string[];
+  entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
 }
 
 export interface NewWatchCandidate {

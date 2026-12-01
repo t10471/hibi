@@ -70,6 +70,80 @@ def normalize_score_breakdown(raw_breakdown: Any) -> dict[str, int] | None:
     return normalized if len(normalized) >= 3 else None
 
 
+def extract_current_price(raw_price: Any, one_liner: str = "") -> str:
+    """Return currentPrice if provided, otherwise extract '現在...' snippet from oneLiner."""
+    cleaned = str(raw_price or "").strip()
+    if cleaned:
+        return cleaned[:40]
+    m = re.search(
+        r"現在(?:値|株価)?[:：]?\s*([¥$]?[0-9,]+(?:\.[0-9]+)?\s*(?:円|ドル|USD)?(?:\s*\([+-]?[0-9.]+%\))?)",
+        one_liner or "",
+    )
+    return m.group(1).strip()[:40] if m else ""
+
+
+def evaluate_gate_and_tier(
+    verdict: str,
+    score: int | None,
+    breakdown: dict[str, int] | None,
+) -> dict[str, Any]:
+    """Enforce pre-scoring gate rules and classify FULL (>=70) / TRIAL (60-69) / WAIT / BLOCKED."""
+    gate_reasons: list[str] = []
+    if breakdown:
+        fund = breakdown.get("fundamental")
+        if fund is not None and fund <= 10:
+            gate_reasons.append(f"前提崩壊 (前提 {fund}/20)")
+        ev = breakdown.get("event")
+        if ev is not None and ev <= 5:
+            gate_reasons.append(f"重要イベント直前 (イベント {ev}/15)")
+        tech = breakdown.get("technical")
+        if tech is not None and tech <= 9:
+            gate_reasons.append(f"下げ止まり未確認 (チャート {tech}/20)")
+
+    resolved_verdict = verdict
+    resolved_score = score
+    if gate_reasons:
+        if resolved_verdict in {"BUY", "GO"}:
+            resolved_verdict = "WATCH"
+        elif resolved_verdict == "ADD":
+            resolved_verdict = "HOLD"
+        if resolved_score is not None:
+            resolved_score = min(resolved_score, 59)
+        return {
+            "verdict": resolved_verdict,
+            "score": resolved_score,
+            "gateBlocked": True,
+            "gateReasons": gate_reasons,
+            "entryTier": "BLOCKED",
+        }
+
+    if resolved_score is not None and resolved_score < 60:
+        if resolved_verdict in {"BUY", "GO"}:
+            resolved_verdict = "WATCH"
+        elif resolved_verdict == "ADD":
+            resolved_verdict = "HOLD"
+        return {
+            "verdict": resolved_verdict,
+            "score": resolved_score,
+            "gateBlocked": False,
+            "gateReasons": [],
+            "entryTier": "WAIT",
+        }
+
+    if resolved_verdict in {"BUY", "ADD", "GO"}:
+        tier = "FULL" if (resolved_score is None or resolved_score >= 70) else "TRIAL"
+    else:
+        tier = "WAIT"
+
+    return {
+        "verdict": resolved_verdict,
+        "score": resolved_score,
+        "gateBlocked": False,
+        "gateReasons": [],
+        "entryTier": tier,
+    }
+
+
 def _resolve_notify_date(raw_date: str, offset_days: int, base_date: dt.date) -> str:
     cleaned = raw_date.strip()
     if re.match(r"^\d{4}-\d{2}-\d{2}$", cleaned):
@@ -289,20 +363,29 @@ def parse_action_payload(
             continue
         verdict = str(item.get("verdict", "")).upper().strip()
         if verdict in VALID_VERDICTS:
+            one_liner = str(item.get("oneLiner", "")).strip()
+            breakdown = normalize_score_breakdown(item.get("scoreBreakdown"))
+            raw_score = _clamp_int(item.get("score"), 0, 100)
+            if breakdown is not None and raw_score is None:
+                raw_score = min(100, sum(breakdown.values()))
+            gated = evaluate_gate_and_tier(verdict, raw_score, breakdown)
             action_entry: dict[str, Any] = {
                 "symbol": str(item.get("symbol", "")).strip(),
                 "status": str(item.get("status", "")).upper().strip(),
-                "verdict": verdict,
-                "oneLiner": str(item.get("oneLiner", "")).strip(),
+                "verdict": gated["verdict"],
+                "oneLiner": one_liner,
+                "gateBlocked": gated["gateBlocked"],
+                "entryTier": gated["entryTier"],
             }
-            breakdown = normalize_score_breakdown(item.get("scoreBreakdown"))
-            raw_score = _clamp_int(item.get("score"), 0, 100)
+            if gated["gateReasons"]:
+                action_entry["gateReasons"] = gated["gateReasons"]
+            cur_price = extract_current_price(item.get("currentPrice"), one_liner)
+            if cur_price:
+                action_entry["currentPrice"] = cur_price
             if breakdown is not None:
                 action_entry["scoreBreakdown"] = breakdown
-                if raw_score is None:
-                    raw_score = min(100, sum(breakdown.values()))
-            if raw_score is not None:
-                action_entry["score"] = raw_score
+            if gated["score"] is not None:
+                action_entry["score"] = gated["score"]
             updated_steps = normalize_steps(item.get("updatedSteps"), base_date=base_date)
             if updated_steps:
                 action_entry["updatedSteps"] = updated_steps

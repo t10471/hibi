@@ -1,6 +1,7 @@
 package com.example.hibi.feature.stock
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,25 +23,149 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hibi.data.ScoreBreakdown
+import com.example.hibi.data.detectGateReasons
 
 private data class ScoreAxisSpec(
     val label: String,
     val max: Int,
     val value: Int?,
+    val gateThreshold: Int? = null,
 )
+
+internal data class ScoringAxisGuide(
+    val label: String,
+    val max: Int,
+    val question: String,
+    val high: String,
+    val mid: String,
+    val low: String,
+)
+
+internal val SCORING_AXIS_GUIDES = listOf(
+    ScoringAxisGuide(
+        "価格",
+        30,
+        "目標買値からの乖離はどのくらい？",
+        "24〜30点：目標買値以下（0%以下〜下限圏内）",
+        "18〜23点：目標買値から +0.1%〜+3.0% 以内",
+        "0〜17点：目標買値から +3.0%超（割高・高値追い圏）",
+    ),
+    ScoringAxisGuide(
+        "時期",
+        15,
+        "予定スケジュール・時間分散は守れている？",
+        "12〜15点：予定時期到達かつ前回購入から14日以上経過（第1回は制限なし）",
+        "9〜11点：予定の1〜7日前、または前回購入から7〜13日経過",
+        "0〜8点：予定の8日以上前のフライング、または前回から7日未満の連続買い",
+    ),
+    ScoringAxisGuide(
+        "チャート",
+        20,
+        "下げ止まりの定量シグナルが出ている？",
+        "15〜20点：5日移動平均線（5DMA）を上抜け＋3営業日以上安値を割らず陽線",
+        "10〜14点：5DMA付近のもみ合い、または直近2〜3営業日連続で安値更新なし",
+        "0〜9点（🚫 即見送りゲート）：当日〜前日に直近安値を更新中の急落直後",
+    ),
+    ScoringAxisGuide(
+        "イベント",
+        15,
+        "数日以内に個別決算や売り出しの予定はない？",
+        "12〜15点：今後7営業日以内にその企業の決算・大口売り出し等なし",
+        "6〜11点：4〜7営業日後に個別予定、または1〜2週先にFOMC・雇用統計等（定例マクロのみで即見送りにしない）",
+        "0〜5点（🚫 即見送りゲート）：3営業日以内に個別決算や大口株売り出し（ロックアップ解除等）あり",
+    ),
+    ScoringAxisGuide(
+        "前提",
+        20,
+        "業績や成長ストーリーは数字で維持できている？",
+        "16〜20点：直近決算で売上/EPSが予想以上または前年比成長継続＋ガイダンス維持",
+        "11〜15点：業績は概ね想定内だが軽微な懸念（目標株価引き下げ1件等）が混在",
+        "0〜10点（🚫 即見送りゲート）：通期ガイダンス下方修正・赤字転落・前提崩壊",
+    ),
+)
+
+internal val GATE_CONDITION_GUIDES = listOf(
+    "前提（0〜10点）" to "通期ガイダンス下方修正・業績悪化などで投資ストーリーが崩壊している",
+    "イベント（0〜5点）" to "3営業日以内にその企業の決算発表や大口株売り出し（ロックアップ解除等）がある",
+    "チャート（0〜9点）" to "当日〜前日に直近安値を更新中の急落直後で下げ止まり未確認",
+)
+
+internal const val SCORING_SAFETY_CAP_NOTE =
+    "上記3つの「即見送りゲート条件」のいずれか1つでも当てはまる場合は、他の点数がどれだけ高くても合計点を上限 59点 に抑え、無条件で見送り（WATCH / HOLD 等）にします。"
+
+@Composable
+internal fun ScoringLogicCard(
+    onOpenGuide: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { if (onOpenGuide != null) it.clickable { onOpenGuide() } else it }
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "📖 ゲート＋100点スコアの見方（お試し60+ / 本買い70+）",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A),
+                )
+                Text(
+                    text = "🚫 ゲートNG（即見送り） ／ 🟢 高い ／ 🟡 ふつう ／ ⚪ 低い",
+                    fontSize = 11.sp,
+                    color = Color(0xFF475569),
+                )
+            }
+            if (onOpenGuide != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFEEF2FF),
+                    border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                ) {
+                    Text(
+                        text = "見方ガイド →",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF4338CA),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ScoreBreakdownView(
     score: Int?,
     breakdown: ScoreBreakdown?,
+    gateBlocked: Boolean = false,
+    gateReasons: List<String> = emptyList(),
+    onOpenGuide: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (score == null && breakdown == null) return
-    val total = score ?: breakdown?.computedTotal ?: 0
-    val (bg, fg, border, tierLabel) = when {
-        total >= 70 -> listOf(Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFF86EFAC), "買い好機 (70+)")
-        total >= 55 -> listOf(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFFDE68A), "あと一歩 (55〜69)")
-        else -> listOf(Color(0xFFF1F5F9), Color(0xFF475569), Color(0xFFCBD5E1), "待機圏 (54以下)")
+    val detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons)
+    val isBlocked = detectedReasons.isNotEmpty()
+    val rawTotal = score ?: breakdown?.computedTotal ?: 0
+    val total = if (isBlocked) rawTotal.coerceAtMost(59) else rawTotal
+    val gapToTrial = (60 - total).coerceAtLeast(0)
+    val gapToFull = (70 - total).coerceAtLeast(0)
+
+    val (bg, fg, border) = when {
+        isBlocked -> Triple(Color(0xFFFEE2E2), Color(0xFF991B1B), Color(0xFFFCA5A5))
+        total >= 70 -> Triple(Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFF86EFAC))
+        total >= 60 -> Triple(Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFF7DD3FC))
+        else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), Color(0xFFCBD5E1))
     }
 
     Column(
@@ -48,36 +173,66 @@ internal fun ScoreBreakdownView(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = bg as Color,
-                border = BorderStroke(1.dp, border as Color),
+                color = bg,
+                border = BorderStroke(1.dp, border),
             ) {
                 Text(
                     text = "🎯 総合 $total/100点",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = fg as Color,
+                    color = fg,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
             Text(
-                text = tierLabel as String,
+                text = when {
+                    isBlocked -> "🚫 ゲートNG（${detectedReasons.joinToString("・")}）"
+                    total >= 70 -> "🚀 本買いライン達成（70点+）"
+                    total >= 60 -> "🌱 お試し買い圏（あと ${gapToFull}点 で本買い）"
+                    else -> "あと ${gapToTrial}点 でお試し買い（60点基準）"
+                },
                 fontSize = 11.sp,
-                color = Color(0xFF64748B),
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    isBlocked -> Color(0xFF991B1B)
+                    total >= 70 -> Color(0xFF166534)
+                    total >= 60 -> Color(0xFF0369A1)
+                    else -> Color(0xFF475569)
+                },
             )
+            if (onOpenGuide != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFEEF2FF),
+                    border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                    modifier = Modifier.clickable { onOpenGuide() },
+                ) {
+                    Text(
+                        text = "📖 見方ガイド →",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF4338CA),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
 
         if (breakdown != null) {
             val axes = listOf(
                 ScoreAxisSpec("価格", 30, breakdown.price),
                 ScoreAxisSpec("時期", 15, breakdown.timing),
-                ScoreAxisSpec("チャート", 20, breakdown.technical),
-                ScoreAxisSpec("イベント", 15, breakdown.event),
-                ScoreAxisSpec("前提", 20, breakdown.fundamental),
+                ScoreAxisSpec("チャート", 20, breakdown.technical, gateThreshold = 9),
+                ScoreAxisSpec("イベント", 15, breakdown.event, gateThreshold = 5),
+                ScoreAxisSpec("前提", 20, breakdown.fundamental, gateThreshold = 10),
             ).filter { it.value != null }
 
             if (axes.isNotEmpty()) {
@@ -89,27 +244,35 @@ internal fun ScoreBreakdownView(
                 ) {
                     axes.forEach { ax ->
                         val v = ax.value ?: 0
+                        val hitGate = ax.gateThreshold != null && v <= ax.gateThreshold
                         val ratio = (v.toFloat() / ax.max.toFloat()).coerceIn(0f, 1f)
+                        val statusText = when {
+                            hitGate -> "🚫 ゲートNG"
+                            ratio >= 0.7f -> "🟢 高い点"
+                            ratio >= 0.5f -> "🟡 ふつう"
+                            else -> "⚪ 低い点"
+                        }
                         val barColor = when {
+                            hitGate -> Color(0xFFDC2626)
                             ratio >= 0.7f -> Color(0xFF16A34A)
                             ratio >= 0.5f -> Color(0xFFD97706)
                             else -> Color(0xFF94A3B8)
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.widthIn(min = 76.dp),
+                            color = if (hitGate) Color(0xFFFEF2F2) else Color.White,
+                            border = BorderStroke(1.dp, if (hitGate) Color(0xFFFCA5A5) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.widthIn(min = 84.dp),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(ax.label, fontSize = 10.sp, color = Color(0xFF334155))
+                                    Text(ax.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
                                     Text(
                                         text = " $v/${ax.max}",
                                         fontSize = 10.sp,
@@ -123,7 +286,13 @@ internal fun ScoreBreakdownView(
                                     trackColor = Color(0xFFE2E8F0),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(4.dp),
+                                        .height(5.dp),
+                                )
+                                Text(
+                                    text = statusText,
+                                    fontSize = 9.sp,
+                                    fontWeight = if (hitGate) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (hitGate) Color(0xFF991B1B) else Color(0xFF64748B),
                                 )
                             }
                         }

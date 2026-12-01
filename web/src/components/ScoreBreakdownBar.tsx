@@ -1,19 +1,33 @@
 import { ScoreBreakdown } from '../types';
-import { SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
+import { detectGateReasons, SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
 
 interface ScoreBreakdownBarProps {
   score?: number;
   breakdown?: ScoreBreakdown;
+  gateBlocked?: boolean;
+  gateReasons?: string[];
+  onOpenGuide?: () => void;
 }
 
-export function ScoreBreakdownBar({ score, breakdown }: ScoreBreakdownBarProps) {
+export function ScoreBreakdownBar({
+  score,
+  breakdown,
+  gateBlocked,
+  gateReasons,
+  onOpenGuide,
+}: ScoreBreakdownBarProps) {
   if (typeof score !== 'number' && !breakdown) return null;
 
-  const computedTotal =
+  const detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons);
+  const isBlocked = detectedReasons.length > 0;
+  const rawTotal =
     typeof score === 'number'
       ? score
       : SCORE_AXES.reduce((acc, ax) => acc + (breakdown?.[ax.key] ?? 0), 0);
-  const meta = scoreColorMeta(computedTotal);
+  const computedTotal = isBlocked ? Math.min(rawTotal, 59) : rawTotal;
+  const meta = scoreColorMeta(computedTotal, isBlocked);
+  const gapToTrial = Math.max(0, 60 - computedTotal);
+  const gapToFull = Math.max(0, 70 - computedTotal);
 
   return (
     <div style={{ display: 'grid', gap: 6 }}>
@@ -31,40 +45,87 @@ export function ScoreBreakdownBar({ score, breakdown }: ScoreBreakdownBarProps) 
         >
           🎯 総合 {computedTotal}/100点
         </span>
-        <span style={{ fontSize: 11, color: '#64748b' }}>{meta.tierLabel}</span>
+        <span
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            color: isBlocked ? '#991b1b' : computedTotal >= 70 ? '#166534' : computedTotal >= 60 ? '#0369a1' : '#475569',
+          }}
+        >
+          {isBlocked
+            ? `🚫 ゲートNG（${detectedReasons.join('・')}）`
+            : computedTotal >= 70
+            ? '🚀 本買いライン達成（70点+）'
+            : computedTotal >= 60
+            ? `🌱 お試し買い圏（あと ${gapToFull}点 で本買い）`
+            : `あと ${gapToTrial}点 でお試し買い（60点基準）`}
+        </span>
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGuide();
+            }}
+            style={{
+              fontSize: 10,
+              color: '#4338ca',
+              background: '#eef2ff',
+              border: '1px solid #c7d2fe',
+              borderRadius: 999,
+              padding: '1px 8px',
+              cursor: 'pointer',
+              fontWeight: 600,
+            }}
+          >
+            📖 見方ガイド →
+          </button>
+        )}
       </div>
 
       {breakdown && (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
             gap: 6,
           }}
         >
           {SCORE_AXES.map((ax) => {
             const val = breakdown[ax.key];
             if (typeof val !== 'number') return null;
+            const hitGate = typeof ax.gateThreshold === 'number' && val <= ax.gateThreshold;
             const pct = Math.max(0, Math.min(100, Math.round((val / ax.max) * 100)));
-            const barColor = pct >= 70 ? '#16a34a' : pct >= 50 ? '#d97706' : '#94a3b8';
+            const statusText = hitGate
+              ? '🚫 ゲートNG'
+              : pct >= 70
+              ? '🟢 高い点'
+              : pct >= 50
+              ? '🟡 ふつう'
+              : '⚪ 低い点';
+            const barColor = hitGate ? '#dc2626' : pct >= 70 ? '#16a34a' : pct >= 50 ? '#d97706' : '#94a3b8';
             return (
               <div
                 key={ax.key}
+                title={`${ax.question}\n${ax.high}\n${ax.mid}\n${ax.low}`}
                 style={{
-                  background: 'white',
-                  border: '1px solid #e2e8f0',
+                  background: hitGate ? '#fef2f2' : 'white',
+                  border: `1px solid ${hitGate ? '#fca5a5' : '#e2e8f0'}`,
                   borderRadius: 6,
-                  padding: '4px 7px',
+                  padding: '5px 8px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#334155', marginBottom: 3 }}>
-                  <span style={{ fontWeight: 600 }}>{ax.label}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#0f172a', marginBottom: 2 }}>
+                  <span style={{ fontWeight: 'bold' }}>{ax.label}</span>
                   <span style={{ fontWeight: 'bold' }}>
                     {val}/{ax.max}
                   </span>
                 </div>
-                <div style={{ height: 4, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden' }}>
+                <div style={{ height: 5, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden', marginBottom: 3 }}>
                   <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
+                </div>
+                <div style={{ fontSize: 10, fontWeight: hitGate ? 'bold' : 'normal', color: hitGate ? '#991b1b' : '#64748b' }}>
+                  {statusText}
                 </div>
               </div>
             );

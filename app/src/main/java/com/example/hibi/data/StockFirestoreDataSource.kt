@@ -75,9 +75,13 @@ class StockFirestoreDataSource {
                                     symbol = m["symbol"] as? String ?: "",
                                     status = m["status"] as? String ?: "",
                                     verdict = m["verdict"] as? String ?: "WAIT",
+                                    currentPrice = m["currentPrice"] as? String ?: "",
                                     oneLiner = m["oneLiner"] as? String ?: "",
                                     score = (m["score"] as? Number)?.toInt(),
                                     scoreBreakdown = StockScenarioMapper.parseScoreBreakdown(m["scoreBreakdown"]),
+                                    gateBlocked = m["gateBlocked"] as? Boolean ?: false,
+                                    gateReasons = (m["gateReasons"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
+                                    entryTier = m["entryTier"] as? String,
                                 )
                             }
                             val rawCandidates = data["newWatchCandidates"] as? List<*> ?: emptyList<Any>()
