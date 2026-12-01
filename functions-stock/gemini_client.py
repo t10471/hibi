@@ -131,7 +131,7 @@ class GeminiClient:
         import requests
 
         is_hydrogen = "hydrogen" in model.lower()
-        gen_config: dict[str, Any] = {"maxOutputTokens": 16384}
+        gen_config: dict[str, Any] = {"maxOutputTokens": 32768}
         if is_hydrogen:
             gen_config["thinkingConfig"] = {"thinkingLevel": "HIGH"}
         else:
