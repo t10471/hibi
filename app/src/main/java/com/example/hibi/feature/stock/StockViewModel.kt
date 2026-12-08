@@ -184,6 +184,52 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun updateScenarioSteps(scenarioId: String, newSteps: List<com.example.hibi.data.BuyStep>) {
+        if (newSteps.isEmpty()) return
+        val normalized = newSteps.mapIndexed { idx, s -> s.copy(step = idx + 1) }
+        viewModelScope.launch {
+            var updatedStatus: String? = null
+            repo.updateScenarios { list ->
+                list.map { scenario ->
+                    if (scenario.id == scenarioId) {
+                        val anyDone = normalized.any { it.isDone }
+                        val curStatus = scenario.effectiveStatus
+                        val nextStatus = when {
+                            anyDone && curStatus == "WATCH" -> {
+                                updatedStatus = "HOLDING"
+                                "HOLDING"
+                            }
+                            !anyDone && curStatus == "HOLDING" &&
+                                scenario.holdingQuantity.isBlank() && scenario.averageCost.isBlank() -> {
+                                updatedStatus = "WATCH"
+                                "WATCH"
+                            }
+                            else -> scenario.status
+                        }
+                        scenario.copy(steps = normalized, status = nextStatus)
+                    } else {
+                        scenario
+                    }
+                }
+            }
+            val stepsPayload = normalized.map { s ->
+                mapOf(
+                    "step" to s.step,
+                    "period" to s.period,
+                    "notifyDate" to s.notifyDate,
+                    "ratio" to s.ratio,
+                    "aim" to s.aim,
+                    "condition" to s.condition,
+                    "isNotified" to s.isNotified,
+                    "isDone" to s.isDone,
+                )
+            }
+            val firestoreUpdates = hashMapOf<String, Any>("steps" to stepsPayload)
+            updatedStatus?.let { firestoreUpdates["status"] = it }
+            remoteStore.updateScenarioFields(scenarioId, firestoreUpdates)
+        }
+    }
+
     fun updateScenarioStatus(scenarioId: String, newStatus: String) {
         val normalized = newStatus.uppercase()
         viewModelScope.launch {

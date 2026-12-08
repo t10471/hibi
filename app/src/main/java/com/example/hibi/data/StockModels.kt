@@ -71,6 +71,37 @@ data class StockScenario(
             if (normalized == "HOLDING" || steps.any { it.isDone }) return "HOLDING"
             return "WATCH"
         }
+
+    val isFullBuyOpportunity: Boolean
+        get() {
+            if (effectiveStatus == "ARCHIVED") return false
+            val gateReasons = detectGateReasons(
+                latestScoreBreakdown,
+                latestGateBlocked,
+                latestGateReasons,
+                latestFearBypass,
+            )
+            if (gateReasons.isNotEmpty()) return false
+            if (latestScore != null) return latestScore >= 70
+            if (latestEntryTier == "FULL") return true
+            val v = latestVerdict?.uppercase().orEmpty()
+            return v == "BUY" || v == "ADD" || v == "GO"
+        }
+
+    val isBuyOpportunity: Boolean
+        get() {
+            if (effectiveStatus == "ARCHIVED") return false
+            val gateReasons = detectGateReasons(
+                latestScoreBreakdown,
+                latestGateBlocked,
+                latestGateReasons,
+                latestFearBypass,
+            )
+            if (gateReasons.isNotEmpty()) return false
+            val v = latestVerdict?.uppercase().orEmpty()
+            if (v == "BUY" || v == "ADD" || v == "GO") return true
+            return (latestScore ?: -1) >= 60
+        }
 }
 
 @Serializable

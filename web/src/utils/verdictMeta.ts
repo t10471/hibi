@@ -147,6 +147,36 @@ export function detectGateReasons(
   return reasons;
 }
 
+export function isFullBuyOpportunity(sc: StockScenario): boolean {
+  if (effectiveStatus(sc) === 'ARCHIVED') return false;
+  const gateReasons = detectGateReasons(
+    sc.latestScoreBreakdown,
+    sc.latestGateBlocked,
+    sc.latestGateReasons,
+    sc.latestFearBypass,
+  );
+  if (gateReasons.length > 0) return false;
+  if (typeof sc.latestScore === 'number') return sc.latestScore >= 70;
+  if (sc.latestEntryTier === 'FULL') return true;
+  const v = (sc.latestVerdict || '').toUpperCase();
+  return v === 'BUY' || v === 'ADD' || v === 'GO';
+}
+
+export function isBuyOpportunity(sc: StockScenario): boolean {
+  if (effectiveStatus(sc) === 'ARCHIVED') return false;
+  const gateReasons = detectGateReasons(
+    sc.latestScoreBreakdown,
+    sc.latestGateBlocked,
+    sc.latestGateReasons,
+    sc.latestFearBypass,
+  );
+  if (gateReasons.length > 0) return false;
+  const v = (sc.latestVerdict || '').toUpperCase();
+  if (v === 'BUY' || v === 'ADD' || v === 'GO') return true;
+  if (typeof sc.latestScore === 'number' && sc.latestScore >= 60) return true;
+  return false;
+}
+
 export function scoreColorMeta(
   score: number,
   gateBlocked = false,

@@ -1,10 +1,11 @@
 import { useState, useMemo } from 'react';
 import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { ScoreBreakdownBar } from './components/ScoreBreakdownBar';
+import { StepEditorModal } from './components/StepEditorModal';
 import { db } from './firebase';
 import { useStockScenarios } from './hooks/useStockScenarios';
-import { ScenarioStatus, StockScenario } from './types';
-import { effectiveStatus, extractCurrentPrice, statusMeta, verdictBadgeMeta } from './utils/verdictMeta';
+import { BuyStep, ScenarioStatus, StockScenario } from './types';
+import { effectiveStatus, extractCurrentPrice, isBuyOpportunity, isFullBuyOpportunity, statusMeta, verdictBadgeMeta } from './utils/verdictMeta';
 
 interface ListPageProps {
   onOpenGuide?: () => void;
@@ -12,7 +13,7 @@ interface ListPageProps {
 
 export function ListPage({ onOpenGuide }: ListPageProps) {
   const { scenarios, loading } = useStockScenarios();
-  const [statusFilter, setStatusFilter] = useState<'ALL' | ScenarioStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'FULL_BUY' | 'BUY_OPPORTUNITY' | ScenarioStatus>('ALL');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [qtyDraft, setQtyDraft] = useState('');
   const [avgCostDraft, setAvgCostDraft] = useState('');
@@ -20,11 +21,14 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
   const [editingGeminiId, setEditingGeminiId] = useState<string | null>(null);
   const [geminiUrlDraft, setGeminiUrlDraft] = useState('');
   const [geminiUrlError, setGeminiUrlError] = useState<string | null>(null);
+  const [editingStepsScenario, setEditingStepsScenario] = useState<StockScenario | null>(null);
 
   const counts = useMemo(() => {
-    const c = { ALL: scenarios.length, HOLDING: 0, WATCH: 0, ARCHIVED: 0 };
+    const c = { ALL: scenarios.length, FULL_BUY: 0, BUY_OPPORTUNITY: 0, HOLDING: 0, WATCH: 0, ARCHIVED: 0 };
     scenarios.forEach((sc) => {
       c[effectiveStatus(sc)]++;
+      if (isFullBuyOpportunity(sc)) c.FULL_BUY++;
+      if (isBuyOpportunity(sc)) c.BUY_OPPORTUNITY++;
     });
     return c;
   }, [scenarios]);
@@ -34,6 +38,16 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
       // Show HOLDING first, then WATCH, then ARCHIVED
       const order: Record<ScenarioStatus, number> = { HOLDING: 0, WATCH: 1, ARCHIVED: 2 };
       return [...scenarios].sort((a, b) => order[effectiveStatus(a)] - order[effectiveStatus(b)]);
+    }
+    if (statusFilter === 'FULL_BUY') {
+      return scenarios
+        .filter((sc) => isFullBuyOpportunity(sc))
+        .sort((a, b) => (b.latestScore ?? -1) - (a.latestScore ?? -1));
+    }
+    if (statusFilter === 'BUY_OPPORTUNITY') {
+      return scenarios
+        .filter((sc) => isBuyOpportunity(sc))
+        .sort((a, b) => (b.latestScore ?? -1) - (a.latestScore ?? -1));
     }
     return scenarios.filter((sc) => effectiveStatus(sc) === statusFilter);
   }, [scenarios, statusFilter]);
@@ -99,6 +113,19 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
     await updateDoc(doc(db, 'stock_scenarios', sc.id), updates);
   };
 
+  const handleSaveSteps = async (sc: StockScenario, nextSteps: BuyStep[]) => {
+    if (!sc.id) return;
+    const anyDone = nextSteps.some((s) => s.isDone);
+    const curStatus = effectiveStatus(sc);
+    const updates: Record<string, any> = { steps: nextSteps };
+    if (anyDone && curStatus === 'WATCH') {
+      updates.status = 'HOLDING';
+    } else if (!anyDone && curStatus === 'HOLDING' && !sc.holdingQuantity?.trim() && !sc.averageCost?.trim()) {
+      updates.status = 'WATCH';
+    }
+    await updateDoc(doc(db, 'stock_scenarios', sc.id), updates);
+  };
+
   const handleDelete = async (id?: string, name?: string, isHolding?: boolean) => {
     if (!id) return;
     const msg = isHolding
@@ -129,18 +156,28 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
           {(
             [
               { id: 'ALL', label: `すべて (${counts.ALL})` },
+              { id: 'FULL_BUY', label: `🚀 本買い70+ (${counts.FULL_BUY})` },
+              { id: 'BUY_OPPORTUNITY', label: `🌱 購入好機60+ (${counts.BUY_OPPORTUNITY})` },
               { id: 'HOLDING', label: `💼 保有中 (${counts.HOLDING})` },
               { id: 'WATCH', label: `👀 注目・様子見 (${counts.WATCH})` },
               { id: 'ARCHIVED', label: `📦 見送り (${counts.ARCHIVED})` },
             ] as const
           ).map((tab) => {
             const active = statusFilter === tab.id;
+            const isFullTab = tab.id === 'FULL_BUY';
+            const isBuyTab = tab.id === 'BUY_OPPORTUNITY';
             return (
               <button
                 key={tab.id}
-                onClick={() => setStatusFilter(tab.id)}
+                onClick={() => setStatusFilter(active && tab.id !== 'ALL' ? 'ALL' : tab.id)}
                 style={{
-                  background: active ? '#1e293b' : '#e2e8f0',
+                  background: active
+                    ? isFullTab
+                      ? '#15803d'
+                      : isBuyTab
+                      ? '#0369a1'
+                      : '#1e293b'
+                    : '#e2e8f0',
                   color: active ? 'white' : '#334155',
                   border: 'none',
                   borderRadius: 999,
@@ -584,7 +621,29 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                   )}
                 </div>
 
-                <p style={{ fontSize: 14, color: '#4b5563', margin: '8px 0 14px 0', lineHeight: 1.5 }}>{sc.summary}</p>
+                <p style={{ fontSize: 14, color: '#4b5563', margin: '8px 0 10px 0', lineHeight: 1.5 }}>{sc.summary}</p>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                    📅 分割購入スケジュール ({(sc.steps || []).filter((s) => s.isDone).length}/{(sc.steps || []).length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingStepsScenario(sc)}
+                    style={{
+                      background: '#f8fafc',
+                      color: '#334155',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 6,
+                      padding: '3px 10px',
+                      fontSize: 11,
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✏️ 分割購入を編集 / JSON取込
+                  </button>
+                </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
                   {sc.steps?.map((step) => (
@@ -617,6 +676,14 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
             );
           })}
         </div>
+      )}
+
+      {editingStepsScenario && (
+        <StepEditorModal
+          scenario={editingStepsScenario}
+          onSave={(nextSteps) => handleSaveSteps(editingStepsScenario, nextSteps)}
+          onClose={() => setEditingStepsScenario(null)}
+        />
       )}
     </div>
   );

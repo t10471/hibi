@@ -108,15 +108,22 @@ fun StockScreen(
                             EmptyStockView()
                         } else {
                             var statusFilter by remember { mutableStateOf("ALL") }
+                            val fullBuyCount = scenarios.count { it.isFullBuyOpportunity }
+                            val buyOpportunityCount = scenarios.count { it.isBuyOpportunity }
                             val holdingCount = scenarios.count { it.effectiveStatus == "HOLDING" }
                             val watchCount = scenarios.count { it.effectiveStatus == "WATCH" }
                             val archivedCount = scenarios.count { it.effectiveStatus == "ARCHIVED" }
                             val visibleScenarios = remember(scenarios, statusFilter) {
                                 val order = mapOf("HOLDING" to 0, "WATCH" to 1, "ARCHIVED" to 2)
-                                if (statusFilter == "ALL") {
-                                    scenarios.sortedBy { order[it.effectiveStatus] ?: 9 }
-                                } else {
-                                    scenarios.filter { it.effectiveStatus == statusFilter }
+                                when (statusFilter) {
+                                    "ALL" -> scenarios.sortedBy { order[it.effectiveStatus] ?: 9 }
+                                    "FULL_BUY" -> scenarios
+                                        .filter { it.isFullBuyOpportunity }
+                                        .sortedByDescending { it.latestScore ?: -1 }
+                                    "BUY_OPPORTUNITY" -> scenarios
+                                        .filter { it.isBuyOpportunity }
+                                        .sortedByDescending { it.latestScore ?: -1 }
+                                    else -> scenarios.filter { it.effectiveStatus == statusFilter }
                                 }
                             }
 
@@ -156,13 +163,15 @@ fun StockScreen(
                                     ) {
                                         listOf(
                                             "ALL" to "すべて (${scenarios.size})",
+                                            "FULL_BUY" to "🚀 本買い70+ ($fullBuyCount)",
+                                            "BUY_OPPORTUNITY" to "🌱 購入好機60+ ($buyOpportunityCount)",
                                             "HOLDING" to "💼 保有中 ($holdingCount)",
                                             "WATCH" to "👀 注目・様子見 ($watchCount)",
                                             "ARCHIVED" to "📦 見送り ($archivedCount)",
                                         ).forEach { (id, label) ->
                                             FilterChip(
                                                 selected = statusFilter == id,
-                                                onClick = { statusFilter = id },
+                                                onClick = { statusFilter = if (statusFilter == id && id != "ALL") "ALL" else id },
                                                 label = { Text(label, fontSize = 12.sp) },
                                             )
                                         }
@@ -173,6 +182,7 @@ fun StockScreen(
                                     StockScenarioCard(
                                         scenario = scenario,
                                         onToggleStep = { stepNumber -> vm.toggleStepDone(scenario.id, stepNumber) },
+                                        onUpdateSteps = { steps -> vm.updateScenarioSteps(scenario.id, steps) },
                                         onUpdateStatus = { next -> vm.updateScenarioStatus(scenario.id, next) },
                                         onUpdateHoldingDetails = { qty, avg, note ->
                                             vm.updateHoldingDetails(scenario.id, qty, avg, note)

@@ -60,6 +60,7 @@ import com.example.hibi.data.extractCurrentPrice
 internal fun StockScenarioCard(
     scenario: StockScenario,
     onToggleStep: (Int) -> Unit,
+    onUpdateSteps: (List<BuyStep>) -> Unit = {},
     onUpdateStatus: (String) -> Unit,
     onUpdateHoldingDetails: (String, String, String) -> Unit,
     onUpdateGeminiUrl: (String) -> Unit = {},
@@ -71,6 +72,7 @@ internal fun StockScenarioCard(
     var isExpanded by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showGeminiUrlDialog by remember { mutableStateOf(false) }
+    var showStepsEditorDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val effStatus = scenario.effectiveStatus
 
@@ -492,17 +494,34 @@ internal fun StockScenarioCard(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "購入スケジュール (${scenario.steps.count { it.isDone }}/${scenario.steps.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "購入スケジュール (${scenario.steps.count { it.isDone }}/${scenario.steps.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = { showStepsEditorDialog = true }) {
+                    Text("✏️ 編集 / JSON", fontSize = 12.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 scenario.steps.forEach { step ->
                     StepItemRow(step = step, onToggle = { onToggleStep(step.step) })
                 }
+            }
+
+            if (showStepsEditorDialog) {
+                StepEditorDialog(
+                    scenario = scenario,
+                    onSave = { nextSteps -> onUpdateSteps(nextSteps) },
+                    onDismiss = { showStepsEditorDialog = false },
+                )
             }
 
             if (scenario.fullText.isNotBlank()) {
