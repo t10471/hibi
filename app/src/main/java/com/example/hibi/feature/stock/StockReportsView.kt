@@ -435,6 +435,8 @@ private fun StockReportCard(
                                             breakdown = v.scoreBreakdown,
                                             gateBlocked = v.gateBlocked,
                                             gateReasons = v.gateReasons,
+                                            fearBypass = v.fearBypass,
+                                            fearBypassReason = v.fearBypassReason,
                                             onOpenGuide = onOpenGuide,
                                         )
                                     }
@@ -475,6 +477,8 @@ private fun StockReportCard(
                                 breakdown = v.scoreBreakdown,
                                 gateBlocked = v.gateBlocked,
                                 gateReasons = v.gateReasons,
+                                fearBypass = v.fearBypass,
+                                fearBypassReason = v.fearBypassReason,
                                 onOpenGuide = onOpenGuide,
                                 modifier = Modifier.padding(top = 4.dp),
                             )

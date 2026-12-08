@@ -333,6 +333,84 @@ class StockPipelineTest(unittest.TestCase):
         self.assertNotIn("ai_old_1", store)
         self.assertIn("ai_old_2", store)
 
+    def test_fear_bypass_unlocks_chart_gate_when_all_conditions_met(self):
+        payload = """```json
+        {"actions": [{
+            "symbol": "TEM",
+            "status": "WATCH",
+            "verdict": "BUY",
+            "score": 76,
+            "scoreBreakdown": {"price": 30, "timing": 10, "technical": 6, "event": 12, "fundamental": 18},
+            "fearBypass": true,
+            "fearBypassReason": "F&G=18(Extreme Fear)・関税ショック連れ安で同社業績に影響なし",
+            "oneLiner": "総合76点｜Fear連れ安で目標買値以下、前提堅調のため逆張り本買い"
+        }]}
+        ```"""
+        actions, _ = parse_action_payload(payload)
+        self.assertEqual(len(actions), 1)
+        a = actions[0]
+        self.assertFalse(a["gateBlocked"])
+        self.assertTrue(a["fearBypass"])
+        self.assertEqual(a["verdict"], "BUY")
+        self.assertEqual(a["score"], 76)
+        self.assertEqual(a["entryTier"], "FULL")
+
+    def test_fear_bypass_rejected_if_fundamental_or_price_or_event_fails(self):
+        # fundamental=14 (<16) -> bypass must be rejected
+        payload_low_fund = """```json
+        {"actions": [{
+            "symbol": "AAA",
+            "status": "WATCH",
+            "verdict": "BUY",
+            "score": 72,
+            "scoreBreakdown": {"price": 28, "timing": 12, "technical": 6, "event": 12, "fundamental": 14},
+            "fearBypass": true,
+            "fearBypassReason": "F&G=20",
+            "oneLiner": "前提やや懸念"
+        }]}
+        ```"""
+        a1 = parse_action_payload(payload_low_fund)[0][0]
+        self.assertTrue(a1["gateBlocked"])
+        self.assertFalse(a1["fearBypass"])
+        self.assertEqual(a1["verdict"], "WATCH")
+        self.assertEqual(a1["score"], 59)
+
+        # price=20 (<24) -> bypass must be rejected
+        payload_high_price = """```json
+        {"actions": [{
+            "symbol": "BBB",
+            "status": "WATCH",
+            "verdict": "BUY",
+            "score": 72,
+            "scoreBreakdown": {"price": 20, "timing": 14, "technical": 6, "event": 14, "fundamental": 18},
+            "fearBypass": true,
+            "fearBypassReason": "F&G=20",
+            "oneLiner": "まだ目標買値超"
+        }]}
+        ```"""
+        a2 = parse_action_payload(payload_high_price)[0][0]
+        self.assertTrue(a2["gateBlocked"])
+        self.assertFalse(a2["fearBypass"])
+        self.assertEqual(a2["score"], 59)
+
+        # event=4 (<=5) -> never bypassable
+        payload_event_ng = """```json
+        {"actions": [{
+            "symbol": "CCC",
+            "status": "WATCH",
+            "verdict": "BUY",
+            "score": 72,
+            "scoreBreakdown": {"price": 30, "timing": 14, "technical": 6, "event": 4, "fundamental": 18},
+            "fearBypass": true,
+            "fearBypassReason": "F&G=15",
+            "oneLiner": "明日決算"
+        }]}
+        ```"""
+        a3 = parse_action_payload(payload_event_ng)[0][0]
+        self.assertTrue(a3["gateBlocked"])
+        self.assertFalse(a3["fearBypass"])
+        self.assertEqual(a3["score"], 59)
+
 
 if __name__ == "__main__":
     unittest.main()

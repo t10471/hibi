@@ -223,6 +223,28 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun updateGeminiShareUrl(scenarioId: String, rawUrl: String) {
+        val cleanUrl = rawUrl.trim()
+        if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            return
+        }
+        viewModelScope.launch {
+            repo.updateScenarios { list ->
+                list.map {
+                    if (it.id == scenarioId) {
+                        it.copy(geminiShareUrl = cleanUrl.ifEmpty { null })
+                    } else {
+                        it
+                    }
+                }
+            }
+            remoteStore.updateScenarioFields(
+                scenarioId,
+                mapOf("geminiShareUrl" to cleanUrl),
+            )
+        }
+    }
+
     fun addWatchCandidate(candidate: NewWatchCandidate) {
         remoteStore.addWatchCandidate(candidate)
     }

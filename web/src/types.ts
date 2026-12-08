@@ -52,6 +52,8 @@ export interface StockScenario {
   latestGateBlocked?: boolean;
   latestGateReasons?: string[];
   latestEntryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
+  latestFearBypass?: boolean;
+  latestFearBypassReason?: string;
   latestCheckedAt?: string;
   createdAt?: string;
 }
@@ -67,6 +69,8 @@ export interface StockReportVerdict {
   gateBlocked?: boolean;
   gateReasons?: string[];
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
+  fearBypass?: boolean;
+  fearBypassReason?: string;
 }
 
 export interface NewWatchCandidate {

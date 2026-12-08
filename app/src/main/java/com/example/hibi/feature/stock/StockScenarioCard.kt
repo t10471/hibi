@@ -62,6 +62,7 @@ internal fun StockScenarioCard(
     onToggleStep: (Int) -> Unit,
     onUpdateStatus: (String) -> Unit,
     onUpdateHoldingDetails: (String, String, String) -> Unit,
+    onUpdateGeminiUrl: (String) -> Unit = {},
     onDeleteScenario: () -> Unit,
     onOpenGuide: (() -> Unit)? = null,
     onStartConsultation: () -> Unit,
@@ -69,6 +70,7 @@ internal fun StockScenarioCard(
     val uriHandler = LocalUriHandler.current
     var isExpanded by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
+    var showGeminiUrlDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val effStatus = scenario.effectiveStatus
 
@@ -276,6 +278,8 @@ internal fun StockScenarioCard(
                             breakdown = scenario.latestScoreBreakdown,
                             gateBlocked = scenario.latestGateBlocked,
                             gateReasons = scenario.latestGateReasons,
+                            fearBypass = scenario.latestFearBypass,
+                            fearBypassReason = scenario.latestFearBypassReason,
                             onOpenGuide = onOpenGuide,
                         )
                     }
@@ -377,7 +381,92 @@ internal fun StockScenarioCard(
                         Spacer(Modifier.width(6.dp))
                         Text("Gemini会話 ↗", maxLines = 1)
                     }
+                    OutlinedButton(
+                        onClick = { showGeminiUrlDialog = true },
+                    ) {
+                        Text("編集", maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { showGeminiUrlDialog = true },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Gemini URL追加", maxLines = 1)
+                    }
                 }
+            }
+
+            if (showGeminiUrlDialog) {
+                var urlDraft by remember(scenario.id, scenario.geminiShareUrl) {
+                    mutableStateOf(scenario.geminiShareUrl.orEmpty())
+                }
+                var urlError by remember(scenario.id) { mutableStateOf<String?>(null) }
+
+                AlertDialog(
+                    onDismissRequest = { showGeminiUrlDialog = false },
+                    title = { Text("Gemini共有URLを設定") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Geminiの共有リンク（https://〜）を入力してください。空欄で保存するとURLを削除します。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            OutlinedTextField(
+                                value = urlDraft,
+                                onValueChange = {
+                                    urlDraft = it
+                                    if (urlError != null) urlError = null
+                                },
+                                label = { Text("Gemini URL") },
+                                placeholder = { Text("https://gemini.google.com/share/...") },
+                                singleLine = true,
+                                isError = urlError != null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (urlError != null) {
+                                Text(
+                                    urlError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val trimmed = urlDraft.trim()
+                                if (trimmed.isNotEmpty() && !trimmed.startsWith("https://", ignoreCase = true)) {
+                                    urlError = "https:// で始まるURLを入力してください"
+                                } else {
+                                    onUpdateGeminiUrl(trimmed)
+                                    showGeminiUrlDialog = false
+                                }
+                            },
+                        ) {
+                            Text("保存")
+                        }
+                    },
+                    dismissButton = {
+                        Row {
+                            if (!scenario.geminiShareUrl.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        onUpdateGeminiUrl("")
+                                        showGeminiUrlDialog = false
+                                    },
+                                ) {
+                                    Text("削除", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            TextButton(onClick = { showGeminiUrlDialog = false }) {
+                                Text("キャンセル")
+                            }
+                        }
+                    },
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

@@ -98,18 +98,31 @@ export const SCORING_TIERS = [
 ];
 
 export const GATE_CONDITIONS = [
-  { axis: '前提（0〜10点）', desc: '通期ガイダンス下方修正・業績悪化などで投資ストーリーが崩壊している' },
-  { axis: 'イベント（0〜5点）', desc: '3営業日以内にその企業の決算発表や大口株売り出し（ロックアップ解除等）がある' },
-  { axis: 'チャート（0〜9点）', desc: '当日〜前日に直近安値を更新中の急落直後で下げ止まり未確認' },
+  { axis: '前提（0〜10点）', desc: '通期ガイダンス下方修正・業績悪化などで投資ストーリーが崩壊している（バイパス不可）' },
+  { axis: 'イベント（0〜5点）', desc: '3営業日以内にその企業の決算発表や大口株売り出し（ロックアップ解除等）がある（バイパス不可）' },
+  {
+    axis: 'チャート（0〜9点）',
+    desc: '当日〜前日に直近安値を更新中の急落直後で下げ止まり未確認（※Extreme Fear連れ安バイパス成立時のみ解除可）',
+  },
 ];
 
 export const SCORING_SAFETY_CAP_NOTE =
-  '上記3つの「即見送りゲート条件」のいずれか1つでも当てはまる場合は、他の点数がどれだけ高くても合計点を上限 59点に抑え、無条件で見送り（WATCH / HOLD 等）にします。';
+  '上記3つの「即見送りゲート条件」のいずれか1つでも当てはまる場合は、他の点数がどれだけ高くても合計点を上限 59点に抑え、無条件で見送り（WATCH / HOLD 等）にします。ただし例外として、①市場全体が Extreme Fear（25以下） ②Fearの理由が明確かつ対象企業に無関係な連れ安 ③前提16点以上 ④価格24点以上（目標買値以下）の4条件をすべて満たす場合のみ、チャートゲートを解除して逆張りエントリー（70点以上で本買い可）を許可します。';
+
+export function isFearBypassEffective(breakdown?: ScoreBreakdown, fearBypass?: boolean): boolean {
+  if (!fearBypass || !breakdown) return false;
+  const fundOk = typeof breakdown.fundamental === 'number' && breakdown.fundamental >= 16;
+  const priceOk = typeof breakdown.price === 'number' && breakdown.price >= 24;
+  const eventOk = !(typeof breakdown.event === 'number' && breakdown.event <= 5);
+  const techLow = typeof breakdown.technical === 'number' && breakdown.technical <= 9;
+  return fundOk && priceOk && eventOk && techLow;
+}
 
 export function detectGateReasons(
   breakdown?: ScoreBreakdown,
   explicitBlocked?: boolean,
   explicitReasons?: string[],
+  fearBypass?: boolean,
 ): string[] {
   if (explicitReasons && explicitReasons.length > 0) return explicitReasons;
   const reasons: string[] = [];
@@ -120,7 +133,11 @@ export function detectGateReasons(
     if (typeof breakdown.event === 'number' && breakdown.event <= 5) {
       reasons.push(`重要イベント直前 (イベント ${breakdown.event}/15)`);
     }
-    if (typeof breakdown.technical === 'number' && breakdown.technical <= 9) {
+    if (
+      typeof breakdown.technical === 'number' &&
+      breakdown.technical <= 9 &&
+      !isFearBypassEffective(breakdown, fearBypass)
+    ) {
       reasons.push(`下げ止まり未確認 (チャート ${breakdown.technical}/20)`);
     }
   }

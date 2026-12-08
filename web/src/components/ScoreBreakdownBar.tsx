@@ -1,11 +1,13 @@
 import { ScoreBreakdown } from '../types';
-import { detectGateReasons, SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
+import { detectGateReasons, isFearBypassEffective, SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
 
 interface ScoreBreakdownBarProps {
   score?: number;
   breakdown?: ScoreBreakdown;
   gateBlocked?: boolean;
   gateReasons?: string[];
+  fearBypass?: boolean;
+  fearBypassReason?: string;
   onOpenGuide?: () => void;
 }
 
@@ -14,11 +16,14 @@ export function ScoreBreakdownBar({
   breakdown,
   gateBlocked,
   gateReasons,
+  fearBypass,
+  fearBypassReason,
   onOpenGuide,
 }: ScoreBreakdownBarProps) {
   if (typeof score !== 'number' && !breakdown) return null;
 
-  const detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons);
+  const bypassActive = isFearBypassEffective(breakdown, fearBypass);
+  const detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons, fearBypass);
   const isBlocked = detectedReasons.length > 0;
   const rawTotal =
     typeof score === 'number'
@@ -60,6 +65,22 @@ export function ScoreBreakdownBar({
             ? `🌱 お試し買い圏（あと ${gapToFull}点 で本買い）`
             : `あと ${gapToTrial}点 でお試し買い（60点基準）`}
         </span>
+        {bypassActive && !isBlocked && (
+          <span
+            title={fearBypassReason || 'Extreme Fear 連れ安バイパスによりチャートゲートを解除'}
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              padding: '1px 7px',
+              borderRadius: 999,
+              background: '#fff7ed',
+              color: '#c2410c',
+              border: '1px solid #fdba74',
+            }}
+          >
+            🔥 Fear連れ安バイパス{fearBypassReason ? `（${fearBypassReason}）` : ''}
+          </span>
+        )}
         {onOpenGuide && (
           <button
             type="button"
@@ -94,23 +115,34 @@ export function ScoreBreakdownBar({
           {SCORE_AXES.map((ax) => {
             const val = breakdown[ax.key];
             if (typeof val !== 'number') return null;
-            const hitGate = typeof ax.gateThreshold === 'number' && val <= ax.gateThreshold;
+            const bypassedTech = ax.key === 'technical' && bypassActive;
+            const hitGate = typeof ax.gateThreshold === 'number' && val <= ax.gateThreshold && !bypassedTech;
             const pct = Math.max(0, Math.min(100, Math.round((val / ax.max) * 100)));
             const statusText = hitGate
               ? '🚫 ゲートNG'
+              : bypassedTech
+              ? '🔥 連れ安バイパス'
               : pct >= 70
               ? '🟢 高い点'
               : pct >= 50
               ? '🟡 ふつう'
               : '⚪ 低い点';
-            const barColor = hitGate ? '#dc2626' : pct >= 70 ? '#16a34a' : pct >= 50 ? '#d97706' : '#94a3b8';
+            const barColor = hitGate
+              ? '#dc2626'
+              : bypassedTech
+              ? '#ea580c'
+              : pct >= 70
+              ? '#16a34a'
+              : pct >= 50
+              ? '#d97706'
+              : '#94a3b8';
             return (
               <div
                 key={ax.key}
                 title={`${ax.question}\n${ax.high}\n${ax.mid}\n${ax.low}`}
                 style={{
-                  background: hitGate ? '#fef2f2' : 'white',
-                  border: `1px solid ${hitGate ? '#fca5a5' : '#e2e8f0'}`,
+                  background: hitGate ? '#fef2f2' : bypassedTech ? '#fff7ed' : 'white',
+                  border: `1px solid ${hitGate ? '#fca5a5' : bypassedTech ? '#fdba74' : '#e2e8f0'}`,
                   borderRadius: 6,
                   padding: '5px 8px',
                 }}
@@ -124,7 +156,13 @@ export function ScoreBreakdownBar({
                 <div style={{ height: 5, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden', marginBottom: 3 }}>
                   <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
                 </div>
-                <div style={{ fontSize: 10, fontWeight: hitGate ? 'bold' : 'normal', color: hitGate ? '#991b1b' : '#64748b' }}>
+                <div
+                  style={{
+                    fontSize: 10,
+                    fontWeight: hitGate || bypassedTech ? 'bold' : 'normal',
+                    color: hitGate ? '#991b1b' : bypassedTech ? '#c2410c' : '#64748b',
+                  }}
+                >
                   {statusText}
                 </div>
               </div>

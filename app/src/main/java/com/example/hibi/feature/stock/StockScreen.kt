@@ -177,6 +177,7 @@ fun StockScreen(
                                         onUpdateHoldingDetails = { qty, avg, note ->
                                             vm.updateHoldingDetails(scenario.id, qty, avg, note)
                                         },
+                                        onUpdateGeminiUrl = { url -> vm.updateGeminiShareUrl(scenario.id, url) },
                                         onDeleteScenario = { vm.deleteScenario(scenario.id) },
                                         onOpenGuide = { activeSubTab = 3 },
                                         onStartConsultation = {

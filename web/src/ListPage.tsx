@@ -17,6 +17,9 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
   const [qtyDraft, setQtyDraft] = useState('');
   const [avgCostDraft, setAvgCostDraft] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
+  const [editingGeminiId, setEditingGeminiId] = useState<string | null>(null);
+  const [geminiUrlDraft, setGeminiUrlDraft] = useState('');
+  const [geminiUrlError, setGeminiUrlError] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const c = { ALL: scenarios.length, HOLDING: 0, WATCH: 0, ARCHIVED: 0 };
@@ -59,6 +62,20 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
     }
     await updateDoc(doc(db, 'stock_scenarios', sc.id), updates);
     setEditingNoteId(null);
+  };
+
+  const handleSaveGeminiUrl = async (sc: StockScenario, clear = false) => {
+    if (!sc.id) return;
+    const trimmed = clear ? '' : geminiUrlDraft.trim();
+    if (trimmed && !/^https:\/\//i.test(trimmed)) {
+      setGeminiUrlError('https:// で始まるURLを入力してください');
+      return;
+    }
+    await updateDoc(doc(db, 'stock_scenarios', sc.id), {
+      geminiShareUrl: trimmed,
+    });
+    setGeminiUrlError(null);
+    setEditingGeminiId(null);
   };
 
   const handleToggleStepDone = async (sc: StockScenario, stepNumber: number) => {
@@ -249,6 +266,8 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                           breakdown={sc.latestScoreBreakdown}
                           gateBlocked={sc.latestGateBlocked}
                           gateReasons={sc.latestGateReasons}
+                          fearBypass={sc.latestFearBypass}
+                          fearBypassReason={sc.latestFearBypassReason}
                           onOpenGuide={onOpenGuide}
                         />
                       </div>
@@ -273,24 +292,182 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                     >
                       📈 Google Finance ↗
                     </a>
-                    {sc.geminiShareUrl && sc.geminiShareUrl.startsWith('https://') && (
-                      <a
-                        href={sc.geminiShareUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    {sc.geminiShareUrl && /^https:\/\//i.test(sc.geminiShareUrl.trim()) ? (
+                      <>
+                        <a
+                          href={sc.geminiShareUrl.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            background: '#f5f3ff',
+                            color: '#6d28d9',
+                            border: '1px solid #ddd6fe',
+                            borderRadius: 4,
+                            padding: '5px 12px',
+                            fontSize: 12,
+                            textDecoration: 'none',
+                            fontWeight: 'bold',
+                          }}
+                        >
+                          💬 Gemini会話 ↗
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingGeminiId(sc.id || null);
+                            setGeminiUrlDraft(sc.geminiShareUrl || '');
+                            setGeminiUrlError(null);
+                          }}
+                          title="Gemini共有URLを編集"
+                          style={{
+                            background: '#fff',
+                            color: '#6d28d9',
+                            border: '1px solid #ddd6fe',
+                            borderRadius: 4,
+                            padding: '5px 8px',
+                            fontSize: 12,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✏️
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingGeminiId(sc.id || null);
+                          setGeminiUrlDraft(sc.geminiShareUrl || '');
+                          setGeminiUrlError(null);
+                        }}
                         style={{
                           background: '#f5f3ff',
                           color: '#6d28d9',
-                          border: '1px solid #ddd6fe',
+                          border: '1px dashed #c4b5fd',
                           borderRadius: 4,
                           padding: '5px 12px',
                           fontSize: 12,
-                          textDecoration: 'none',
                           fontWeight: 'bold',
+                          cursor: 'pointer',
                         }}
                       >
-                        💬 Gemini会話 ↗
-                      </a>
+                        💬 Gemini URLを追加
+                      </button>
+                    )}
+                    {editingGeminiId === sc.id && (
+                      <div
+                        onClick={() => {
+                          setEditingGeminiId(null);
+                          setGeminiUrlError(null);
+                        }}
+                        style={{
+                          position: 'fixed',
+                          inset: 0,
+                          background: 'rgba(15, 23, 42, 0.45)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: 16,
+                          zIndex: 1000,
+                        }}
+                      >
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            background: '#fff',
+                            borderRadius: 10,
+                            padding: 20,
+                            width: '100%',
+                            maxWidth: 480,
+                            boxShadow: '0 20px 40px rgba(0,0,0,0.18)',
+                          }}
+                        >
+                          <div style={{ fontWeight: 'bold', fontSize: 15, marginBottom: 6 }}>
+                            💬 Gemini共有URLを設定（{sc.name}）
+                          </div>
+                          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
+                            Geminiの共有リンク（https://〜）を貼り付けてください。空欄にして保存すると削除できます。
+                          </div>
+                          <input
+                            type="url"
+                            value={geminiUrlDraft}
+                            onChange={(e) => {
+                              setGeminiUrlDraft(e.target.value);
+                              if (geminiUrlError) setGeminiUrlError(null);
+                            }}
+                            placeholder="https://gemini.google.com/share/..."
+                            autoFocus
+                            style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
+                              padding: '8px 10px',
+                              fontSize: 13,
+                              borderRadius: 6,
+                              border: '1px solid #cbd5e1',
+                              marginBottom: 8,
+                            }}
+                          />
+                          {geminiUrlError && (
+                            <div style={{ color: '#dc2626', fontSize: 12, marginBottom: 8 }}>
+                              {geminiUrlError}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                            {sc.geminiShareUrl && (
+                              <button
+                                type="button"
+                                onClick={() => handleSaveGeminiUrl(sc, true)}
+                                style={{
+                                  marginRight: 'auto',
+                                  background: '#fef2f2',
+                                  color: '#dc2626',
+                                  border: '1px solid #fecaca',
+                                  borderRadius: 6,
+                                  padding: '6px 12px',
+                                  fontSize: 12,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                クリア
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingGeminiId(null);
+                                setGeminiUrlError(null);
+                              }}
+                              style={{
+                                background: '#f8fafc',
+                                color: '#475569',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 6,
+                                padding: '6px 12px',
+                                fontSize: 12,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              キャンセル
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveGeminiUrl(sc)}
+                              style={{
+                                background: '#6d28d9',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: 6,
+                                padding: '6px 14px',
+                                fontSize: 12,
+                                fontWeight: 'bold',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              保存
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     )}
                     <button
                       onClick={() => handleDelete(sc.id, sc.name, st === 'HOLDING')}

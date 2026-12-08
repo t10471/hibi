@@ -55,6 +55,8 @@ data class StockScenario(
     val latestGateBlocked: Boolean = false,
     val latestGateReasons: List<String> = emptyList(),
     val latestEntryTier: String? = null,
+    val latestFearBypass: Boolean = false,
+    val latestFearBypassReason: String? = null,
     val latestCheckedAt: String? = null,
     val createdAt: String = "",
 ) {
@@ -83,19 +85,36 @@ data class StockReportVerdict(
     val gateBlocked: Boolean = false,
     val gateReasons: List<String> = emptyList(),
     val entryTier: String? = null,
+    val fearBypass: Boolean = false,
+    val fearBypassReason: String? = null,
 )
+
+fun isFearBypassEffective(
+    breakdown: ScoreBreakdown?,
+    fearBypass: Boolean = false,
+): Boolean {
+    if (!fearBypass || breakdown == null) return false
+    val fundOk = (breakdown.fundamental ?: -1) >= 16
+    val priceOk = (breakdown.price ?: -1) >= 24
+    val eventOk = (breakdown.event ?: 15) > 5
+    val techLow = breakdown.technical != null && breakdown.technical <= 9
+    return fundOk && priceOk && eventOk && techLow
+}
 
 fun detectGateReasons(
     breakdown: ScoreBreakdown?,
     explicitBlocked: Boolean = false,
     explicitReasons: List<String> = emptyList(),
+    fearBypass: Boolean = false,
 ): List<String> {
     if (explicitReasons.isNotEmpty()) return explicitReasons
     val reasons = mutableListOf<String>()
     if (breakdown != null) {
         breakdown.fundamental?.takeIf { it <= 10 }?.let { reasons.add("前提崩壊 (前提 $it/20)") }
         breakdown.event?.takeIf { it <= 5 }?.let { reasons.add("重要イベント直前 (イベント $it/15)") }
-        breakdown.technical?.takeIf { it <= 9 }?.let { reasons.add("下げ止まり未確認 (チャート $it/20)") }
+        if (!isFearBypassEffective(breakdown, fearBypass)) {
+            breakdown.technical?.takeIf { it <= 9 }?.let { reasons.add("下げ止まり未確認 (チャート $it/20)") }
+        }
     }
     if (reasons.isEmpty() && explicitBlocked) {
         reasons.add("ゲート条件に該当")

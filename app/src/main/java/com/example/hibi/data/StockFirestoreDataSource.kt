@@ -82,6 +82,8 @@ class StockFirestoreDataSource {
                                     gateBlocked = m["gateBlocked"] as? Boolean ?: false,
                                     gateReasons = (m["gateReasons"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
                                     entryTier = m["entryTier"] as? String,
+                                    fearBypass = m["fearBypass"] as? Boolean ?: false,
+                                    fearBypassReason = m["fearBypassReason"] as? String,
                                 )
                             }
                             val rawCandidates = data["newWatchCandidates"] as? List<*> ?: emptyList<Any>()

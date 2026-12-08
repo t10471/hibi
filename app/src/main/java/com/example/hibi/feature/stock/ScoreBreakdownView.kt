@@ -85,13 +85,13 @@ internal val SCORING_AXIS_GUIDES = listOf(
 )
 
 internal val GATE_CONDITION_GUIDES = listOf(
-    "前提（0〜10点）" to "通期ガイダンス下方修正・業績悪化などで投資ストーリーが崩壊している",
-    "イベント（0〜5点）" to "3営業日以内にその企業の決算発表や大口株売り出し（ロックアップ解除等）がある",
-    "チャート（0〜9点）" to "当日〜前日に直近安値を更新中の急落直後で下げ止まり未確認",
+    "前提（0〜10点）" to "通期ガイダンス下方修正・業績悪化などで投資ストーリーが崩壊している（バイパス不可）",
+    "イベント（0〜5点）" to "3営業日以内にその企業の決算発表や大口株売り出し（ロックアップ解除等）がある（バイパス不可）",
+    "チャート（0〜9点）" to "当日〜前日に直近安値を更新中の急落直後で下げ止まり未確認（※Extreme Fear連れ安バイパス成立時のみ解除可）",
 )
 
 internal const val SCORING_SAFETY_CAP_NOTE =
-    "上記3つの「即見送りゲート条件」のいずれか1つでも当てはまる場合は、他の点数がどれだけ高くても合計点を上限 59点 に抑え、無条件で見送り（WATCH / HOLD 等）にします。"
+    "上記3つの「即見送りゲート条件」のいずれか1つでも当てはまる場合は、他の点数がどれだけ高くても合計点を上限 59点 に抑え、無条件で見送り（WATCH / HOLD 等）にします。ただし例外として、①市場全体が Extreme Fear（25以下） ②Fearの理由が明確かつ対象企業に無関係な連れ安 ③前提16点以上 ④価格24点以上（目標買値以下）の4条件をすべて満たす場合のみ、チャートゲートを解除して逆張りエントリー（70点以上で本買い可）を許可します。"
 
 @Composable
 internal fun ScoringLogicCard(
@@ -150,11 +150,14 @@ internal fun ScoreBreakdownView(
     breakdown: ScoreBreakdown?,
     gateBlocked: Boolean = false,
     gateReasons: List<String> = emptyList(),
+    fearBypass: Boolean = false,
+    fearBypassReason: String? = null,
     onOpenGuide: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (score == null && breakdown == null) return
-    val detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons)
+    val bypassActive = com.example.hibi.data.isFearBypassEffective(breakdown, fearBypass)
+    val detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons, fearBypass)
     val isBlocked = detectedReasons.isNotEmpty()
     val rawTotal = score ?: breakdown?.computedTotal ?: 0
     val total = if (isBlocked) rawTotal.coerceAtMost(59) else rawTotal
@@ -208,6 +211,26 @@ internal fun ScoreBreakdownView(
                     else -> Color(0xFF475569)
                 },
             )
+            if (bypassActive && !isBlocked) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFFFF7ED),
+                    border = BorderStroke(1.dp, Color(0xFFFDBA74)),
+                ) {
+                    Text(
+                        text = buildString {
+                            append("🔥 Fear連れ安バイパス")
+                            if (!fearBypassReason.isNullOrBlank()) {
+                                append("（${fearBypassReason.take(28)}）")
+                            }
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFC2410C),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
             if (onOpenGuide != null) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -244,24 +267,38 @@ internal fun ScoreBreakdownView(
                 ) {
                     axes.forEach { ax ->
                         val v = ax.value ?: 0
-                        val hitGate = ax.gateThreshold != null && v <= ax.gateThreshold
+                        val bypassedTech = ax.label == "チャート" && bypassActive
+                        val hitGate = ax.gateThreshold != null && v <= ax.gateThreshold && !bypassedTech
                         val ratio = (v.toFloat() / ax.max.toFloat()).coerceIn(0f, 1f)
                         val statusText = when {
                             hitGate -> "🚫 ゲートNG"
+                            bypassedTech -> "🔥 連れ安バイパス"
                             ratio >= 0.7f -> "🟢 高い点"
                             ratio >= 0.5f -> "🟡 ふつう"
                             else -> "⚪ 低い点"
                         }
                         val barColor = when {
                             hitGate -> Color(0xFFDC2626)
+                            bypassedTech -> Color(0xFFEA580C)
                             ratio >= 0.7f -> Color(0xFF16A34A)
                             ratio >= 0.5f -> Color(0xFFD97706)
                             else -> Color(0xFF94A3B8)
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (hitGate) Color(0xFFFEF2F2) else Color.White,
-                            border = BorderStroke(1.dp, if (hitGate) Color(0xFFFCA5A5) else Color(0xFFE2E8F0)),
+                            color = when {
+                                hitGate -> Color(0xFFFEF2F2)
+                                bypassedTech -> Color(0xFFFFF7ED)
+                                else -> Color.White
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    hitGate -> Color(0xFFFCA5A5)
+                                    bypassedTech -> Color(0xFFFDBA74)
+                                    else -> Color(0xFFE2E8F0)
+                                },
+                            ),
                             modifier = Modifier.widthIn(min = 84.dp),
                         ) {
                             Column(

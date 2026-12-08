@@ -57,6 +57,8 @@ object StockScenarioMapper {
             latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
             latestGateReasons = (data["latestGateReasons"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
             latestEntryTier = data["latestEntryTier"] as? String,
+            latestFearBypass = data["latestFearBypass"] as? Boolean ?: false,
+            latestFearBypassReason = data["latestFearBypassReason"] as? String,
             latestCheckedAt = data["latestCheckedAt"] as? String,
             createdAt = createdAt,
         )

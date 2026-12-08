@@ -86,19 +86,35 @@ def evaluate_gate_and_tier(
     verdict: str,
     score: int | None,
     breakdown: dict[str, int] | None,
+    fear_bypass: bool = False,
+    fear_bypass_reason: str = "",
 ) -> dict[str, Any]:
-    """Enforce pre-scoring gate rules and classify FULL (>=70) / TRIAL (60-69) / WAIT / BLOCKED."""
+    """Enforce pre-scoring gate rules (with Extreme Fear contrarian chart bypass) and classify tiers."""
     gate_reasons: list[str] = []
+    fear_bypass_applied = False
     if breakdown:
         fund = breakdown.get("fundamental")
+        ev = breakdown.get("event")
+        tech = breakdown.get("technical")
+        price = breakdown.get("price")
+
         if fund is not None and fund <= 10:
             gate_reasons.append(f"前提崩壊 (前提 {fund}/20)")
-        ev = breakdown.get("event")
         if ev is not None and ev <= 5:
             gate_reasons.append(f"重要イベント直前 (イベント {ev}/15)")
-        tech = breakdown.get("technical")
         if tech is not None and tech <= 9:
-            gate_reasons.append(f"下げ止まり未確認 (チャート {tech}/20)")
+            can_bypass_chart = (
+                bool(fear_bypass)
+                and not gate_reasons
+                and fund is not None
+                and fund >= 16
+                and price is not None
+                and price >= 24
+            )
+            if can_bypass_chart:
+                fear_bypass_applied = True
+            else:
+                gate_reasons.append(f"下げ止まり未確認 (チャート {tech}/20)")
 
     resolved_verdict = verdict
     resolved_score = score
@@ -115,6 +131,8 @@ def evaluate_gate_and_tier(
             "gateBlocked": True,
             "gateReasons": gate_reasons,
             "entryTier": "BLOCKED",
+            "fearBypass": False,
+            "fearBypassReason": "",
         }
 
     if resolved_score is not None and resolved_score < 60:
@@ -128,6 +146,8 @@ def evaluate_gate_and_tier(
             "gateBlocked": False,
             "gateReasons": [],
             "entryTier": "WAIT",
+            "fearBypass": fear_bypass_applied,
+            "fearBypassReason": fear_bypass_reason.strip() if fear_bypass_applied else "",
         }
 
     if resolved_verdict in {"BUY", "ADD", "GO"}:
@@ -141,6 +161,8 @@ def evaluate_gate_and_tier(
         "gateBlocked": False,
         "gateReasons": [],
         "entryTier": tier,
+        "fearBypass": fear_bypass_applied,
+        "fearBypassReason": fear_bypass_reason.strip() if fear_bypass_applied else "",
     }
 
 
@@ -368,7 +390,15 @@ def parse_action_payload(
             raw_score = _clamp_int(item.get("score"), 0, 100)
             if breakdown is not None and raw_score is None:
                 raw_score = min(100, sum(breakdown.values()))
-            gated = evaluate_gate_and_tier(verdict, raw_score, breakdown)
+            raw_fear_bypass = bool(item.get("fearBypass"))
+            raw_fear_reason = str(item.get("fearBypassReason", "")).strip()[:160]
+            gated = evaluate_gate_and_tier(
+                verdict,
+                raw_score,
+                breakdown,
+                fear_bypass=raw_fear_bypass,
+                fear_bypass_reason=raw_fear_reason,
+            )
             action_entry: dict[str, Any] = {
                 "symbol": str(item.get("symbol", "")).strip(),
                 "status": str(item.get("status", "")).upper().strip(),
@@ -376,7 +406,10 @@ def parse_action_payload(
                 "oneLiner": one_liner,
                 "gateBlocked": gated["gateBlocked"],
                 "entryTier": gated["entryTier"],
+                "fearBypass": gated["fearBypass"],
             }
+            if gated["fearBypassReason"]:
+                action_entry["fearBypassReason"] = gated["fearBypassReason"]
             if gated["gateReasons"]:
                 action_entry["gateReasons"] = gated["gateReasons"]
             cur_price = extract_current_price(item.get("currentPrice"), one_liner)

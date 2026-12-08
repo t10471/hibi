@@ -776,6 +776,8 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                 breakdown={v.scoreBreakdown}
                                 gateBlocked={v.gateBlocked}
                                 gateReasons={v.gateReasons}
+                                fearBypass={v.fearBypass}
+                                fearBypassReason={v.fearBypassReason}
                                 onOpenGuide={onOpenGuide}
                               />
                             </div>
