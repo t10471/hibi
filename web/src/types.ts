@@ -40,6 +40,8 @@ export interface StockScenario {
   averageCost?: string;     // 平均取得単価（例: $280 / ¥3,500）
   holdingNote?: string;     // 保有状況・取得単価メモなど
   targetHorizon: string;  // 例: "85〜100ドル（2〜3年中長期）"
+  targetPrice?: string;   // 例: "$540〜$600 (+30% / 2〜3年)"
+  growthScenario?: string; // 2〜3年の具体的な成長シナリオ
   summary: string;        // 概要
   geminiShareUrl?: string; // Geminiの会話共有リンク
   steps: BuyStep[];
@@ -71,6 +73,8 @@ export interface StockReportVerdict {
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
   fearBypass?: boolean;
   fearBypassReason?: string;
+  targetPrice?: string;
+  growthScenario?: string;
 }
 
 export interface NewWatchCandidate {
@@ -78,6 +82,8 @@ export interface NewWatchCandidate {
   market: string;
   name: string;
   targetHorizon: string;
+  targetPrice?: string;
+  growthScenario?: string;
   reason: string;
   steps?: BuyStep[];
 }

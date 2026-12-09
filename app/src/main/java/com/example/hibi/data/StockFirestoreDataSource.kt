@@ -108,6 +108,8 @@ class StockFirestoreDataSource {
                                     market = m["market"] as? String ?: "NASDAQ",
                                     name = m["name"] as? String ?: "",
                                     targetHorizon = m["targetHorizon"] as? String ?: "",
+                                    targetPrice = m["targetPrice"] as? String ?: "",
+                                    growthScenario = m["growthScenario"] as? String ?: "",
                                     reason = m["reason"] as? String ?: "",
                                     steps = parsedSteps,
                                 )
@@ -219,9 +221,17 @@ class StockFirestoreDataSource {
             "status" to "WATCH",
             "holdingNote" to "",
             "targetHorizon" to candidate.targetHorizon.ifBlank { "中期監視" },
+            "targetPrice" to candidate.targetPrice.trim(),
+            "growthScenario" to candidate.growthScenario.trim(),
             "summary" to candidate.reason,
             "steps" to stepsPayload,
-            "fullText" to "【AI地合い連動スクリーニング提案】\n${candidate.reason}\n\n目安・想定期間: ${candidate.targetHorizon}",
+            "fullText" to buildString {
+                appendLine("【AI地合い連動スクリーニング提案】")
+                appendLine(candidate.reason)
+                if (candidate.targetPrice.isNotBlank()) appendLine("目標株価: ${candidate.targetPrice}")
+                if (candidate.growthScenario.isNotBlank()) appendLine("成長シナリオ: ${candidate.growthScenario}")
+                append("目安・想定期間: ${candidate.targetHorizon}")
+            },
             "createdAt" to now,
         )
         Firebase.firestore.collection("stock_scenarios").add(payload)

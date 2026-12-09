@@ -11,7 +11,9 @@ export const GEMINI_PROMPT_TEMPLATE = `これまでの議論をふまえてア�
   "symbol": "銘柄コード（例: NFLX や 7203）",
   "market": "市場（例: NASDAQ, TYO, NYSE）",
   "name": "企業名（例: Netflix）",
-  "targetHorizon": "目標株価や保有期間（例: 85〜100ドル（2〜3年中長期））",
+  "targetHorizon": "狙い目買値や保有期間（例: 狙い目$395〜$415（2〜3年中長期））",
+  "targetPrice": "目標株価と上昇余地（例: $540〜$600（+30%〜+42% / 2〜3年））",
+  "growthScenario": "今後2〜3年で何がどう伸びて目標株価に到達するかの具体的な成長シナリオ（1〜2文）",
   "summary": "シナリオの要約（2〜3行程度）",
   "steps": [
     {

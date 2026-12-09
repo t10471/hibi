@@ -45,7 +45,13 @@ import java.time.format.DateTimeFormatter
 private fun todayIsoDate(): String =
     LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 
-internal fun parseStepsFromGeminiJson(raw: String): Result<List<BuyStep>> = runCatching {
+internal data class ParsedPlanFromJson(
+    val steps: List<BuyStep>,
+    val targetPrice: String? = null,
+    val growthScenario: String? = null,
+)
+
+internal fun parsePlanFromGeminiJson(raw: String): Result<ParsedPlanFromJson> = runCatching {
     val trimmed = raw.trim()
     require(trimmed.isNotEmpty()) { "JSONが空です" }
 
@@ -68,34 +74,47 @@ internal fun parseStepsFromGeminiJson(raw: String): Result<List<BuyStep>> = runC
     // Strip trailing commas before } or ]
     jsonText = jsonText.replace(Regex(",\\s*([}\\]])"), "$1")
 
-    val arr: JSONArray = when {
+    var targetPrice: String? = null
+    var growthScenario: String? = null
+    val arr: JSONArray? = when {
         jsonText.startsWith("[") -> JSONArray(jsonText)
         else -> {
             val obj = JSONObject(jsonText)
+            targetPrice = obj.optString("targetPrice", "").trim().takeIf { it.isNotEmpty() }
+            growthScenario = obj.optString("growthScenario", "").trim().takeIf { it.isNotEmpty() }
             obj.optJSONArray("steps")
-                ?: error("steps 配列が見つかりませんでした（{\"steps\": [...]} または [...] 形式にしてください）")
         }
     }
 
-    require(arr.length() > 0) { "ステップが1件以上必要です" }
-
-    buildList {
-        for (i in 0 until arr.length()) {
-            val item = arr.optJSONObject(i) ?: continue
-            add(
-                BuyStep(
-                    step = size + 1,
-                    period = item.optString("period", "").trim(),
-                    notifyDate = item.optString("notifyDate", "").trim(),
-                    ratio = item.optString("ratio", "").trim().ifEmpty { "-" },
-                    aim = item.optString("aim", "").trim(),
-                    condition = item.optString("condition", "").trim(),
-                    isNotified = item.optBoolean("isNotified", false),
-                    isDone = item.optBoolean("isDone", false),
+    val parsedSteps = buildList {
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                add(
+                    BuyStep(
+                        step = size + 1,
+                        period = item.optString("period", "").trim(),
+                        notifyDate = item.optString("notifyDate", "").trim(),
+                        ratio = item.optString("ratio", "").trim().ifEmpty { "-" },
+                        aim = item.optString("aim", "").trim(),
+                        condition = item.optString("condition", "").trim(),
+                        isNotified = item.optBoolean("isNotified", false),
+                        isDone = item.optBoolean("isDone", false),
+                    )
                 )
-            )
+            }
         }
-    }.also { require(it.isNotEmpty()) { "有効なステップが見つかりませんでした" } }
+    }
+
+    require(parsedSteps.isNotEmpty() || targetPrice != null || growthScenario != null) {
+        "有効な steps・targetPrice・growthScenario が見つかりませんでした"
+    }
+
+    ParsedPlanFromJson(
+        steps = parsedSteps,
+        targetPrice = targetPrice,
+        growthScenario = growthScenario,
+    )
 }
 
 internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<BuyStep>): String {
@@ -130,7 +149,9 @@ internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<
             appendLine()
             appendLine("## 対象銘柄")
             appendLine("- 銘柄名: ${scenario.name} (${scenario.symbol}:${scenario.market})")
-            appendLine("- 目標・投資期間: ${scenario.targetHorizon.ifBlank { "未設定" }}")
+            appendLine("- 狙い目・投資期間: ${scenario.targetHorizon.ifBlank { "未設定" }}")
+            appendLine("- 目標株価: ${scenario.targetPrice.ifBlank { "未設定（最新業績・バリュエーションから2〜3年目標株価とアップサイド%を提案してください）" }}")
+            appendLine("- 成長シナリオ: ${scenario.growthScenario.ifBlank { "未設定（2〜3年で何がどう伸びて目標株価に届くかを1〜2文で提案してください）" }}")
             appendLine("- 現在株価: ${scenario.latestPrice?.ifBlank { null } ?: "最新を検索して確認"}")
             if (!scenario.latestVerdictReason.isNullOrBlank()) {
                 appendLine("- 直近AI診断: ${scenario.latestVerdictReason}")
@@ -151,9 +172,11 @@ internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<
             appendLine("- 例: 未購入分${remainingPct?.let { "（残り${it}%）" } ?: ""}のうち、まず少額（15%程度）を打診買いに回し、残りをイベント通過後・押し目に配分したい")
             appendLine()
             appendLine("## 出力形式ルール（厳守）")
-            appendLine("購入済みステップはアプリ側で自動保持するため、**新しく入れ替える「未購入ステップのみ」**を以下の JSON 形式で ```json ... ``` として出力してください：")
+            appendLine("購入済みステップはアプリ側で自動保持するため、**目標株価 (`targetPrice`)・成長シナリオ (`growthScenario`)・新しく入れ替える「未購入ステップのみ」**を以下の JSON 形式で ```json ... ``` として出力してください：")
             appendLine("```json")
             appendLine("{")
+            appendLine("  \"targetPrice\": \"例: $550〜$600 (+30% / 2〜3年)\",")
+            appendLine("  \"growthScenario\": \"例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大\",")
             appendLine("  \"steps\": [")
             appendLine("    {")
             appendLine("      \"step\": ${doneSteps.size + 1},")
@@ -176,7 +199,9 @@ internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<
         appendLine()
         appendLine("## 対象銘柄")
         appendLine("- 銘柄名: ${scenario.name} (${scenario.symbol}:${scenario.market})")
-        appendLine("- 目標・投資期間: ${scenario.targetHorizon.ifBlank { "未設定" }}")
+        appendLine("- 狙い目・投資期間: ${scenario.targetHorizon.ifBlank { "未設定" }}")
+        appendLine("- 目標株価: ${scenario.targetPrice.ifBlank { "未設定（最新業績・バリュエーションから2〜3年目標株価とアップサイド%を提案してください）" }}")
+        appendLine("- 成長シナリオ: ${scenario.growthScenario.ifBlank { "未設定（2〜3年で何がどう伸びて目標株価に届くかを1〜2文で提案してください）" }}")
         appendLine("- 現在株価: ${scenario.latestPrice?.ifBlank { null } ?: "最新を検索して確認"}")
         if (!scenario.latestVerdictReason.isNullOrBlank()) {
             appendLine("- 直近AI診断: ${scenario.latestVerdictReason}")
@@ -192,9 +217,11 @@ internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<
         appendLine("- 例: 今回はお試し買い圏なので、第1回を「20%（少額打診）」で先頭に追加し、残りを第2回・第3回に配分して合計100%にしたい")
         appendLine()
         appendLine("## 出力形式ルール（厳守）")
-        appendLine("最後に必ず以下の JSON 形式だけを ```json ... ``` で出力してください（アプリへそのまま貼り付けて取り込みます）：")
+        appendLine("最後に必ず以下の JSON 形式（目標株価・成長シナリオ・steps）だけを ```json ... ``` で出力してください（アプリへそのまま貼り付けて取り込みます）：")
         appendLine("```json")
         appendLine("{")
+        appendLine("  \"targetPrice\": \"例: $550〜$600 (+30% / 2〜3年)\",")
+        appendLine("  \"growthScenario\": \"例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大\",")
         appendLine("  \"steps\": [")
         appendLine("    {")
         appendLine("      \"step\": 1,")
@@ -214,11 +241,13 @@ internal fun buildGeminiStepsPrompt(scenario: StockScenario, currentSteps: List<
 @Composable
 internal fun StepEditorDialog(
     scenario: StockScenario,
-    onSave: (List<BuyStep>) -> Unit,
+    onSave: (String, String, List<BuyStep>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    var targetPrice by remember(scenario.id) { mutableStateOf(scenario.targetPrice) }
+    var growthScenario by remember(scenario.id) { mutableStateOf(scenario.growthScenario) }
     var steps by remember(scenario.id) {
         mutableStateOf(
             scenario.steps.mapIndexed { idx, s -> s.copy(step = idx + 1) }
@@ -278,7 +307,10 @@ internal fun StepEditorDialog(
                         )
                         OutlinedButton(
                             onClick = {
-                                val prompt = buildGeminiStepsPrompt(scenario, steps)
+                                val prompt = buildGeminiStepsPrompt(
+                                    scenario.copy(targetPrice = targetPrice, growthScenario = growthScenario),
+                                    steps,
+                                )
                                 clipboard.setText(AnnotatedString(prompt))
                                 copiedPrompt = true
                             },
@@ -323,20 +355,31 @@ internal fun StepEditorDialog(
                         ) {
                             Button(
                                 onClick = {
-                                    parseStepsFromGeminiJson(jsonInput).fold(
+                                    parsePlanFromGeminiJson(jsonInput).fold(
                                         onSuccess = { parsed ->
-                                            val existingDone = steps.filter { it.isDone }
-                                            if (keepDoneOnImport && existingDone.isNotEmpty()) {
-                                                val incomingPending = parsed.filter { !it.isDone }
-                                                val nextPending = if (incomingPending.isNotEmpty()) incomingPending else parsed
-                                                steps = (existingDone + nextPending).mapIndexed { i, s -> s.copy(step = i + 1) }
-                                                jsonIsError = false
-                                                jsonFeedback = "✅ 購入済${existingDone.size}件を維持し、未購入${nextPending.size}件を更新しました"
-                                            } else {
-                                                steps = parsed
-                                                jsonIsError = false
-                                                jsonFeedback = "✅ ${parsed.size}件のステップを反映しました"
+                                            val updatedParts = mutableListOf<String>()
+                                            if (!parsed.targetPrice.isNullOrBlank()) {
+                                                targetPrice = parsed.targetPrice
+                                                updatedParts.add("目標株価")
                                             }
+                                            if (!parsed.growthScenario.isNullOrBlank()) {
+                                                growthScenario = parsed.growthScenario
+                                                updatedParts.add("成長シナリオ")
+                                            }
+                                            if (parsed.steps.isNotEmpty()) {
+                                                val existingDone = steps.filter { it.isDone }
+                                                if (keepDoneOnImport && existingDone.isNotEmpty()) {
+                                                    val incomingPending = parsed.steps.filter { !it.isDone }
+                                                    val nextPending = if (incomingPending.isNotEmpty()) incomingPending else parsed.steps
+                                                    steps = (existingDone + nextPending).mapIndexed { i, s -> s.copy(step = i + 1) }
+                                                    updatedParts.add("購入済${existingDone.size}件維持＋未購入${nextPending.size}件")
+                                                } else {
+                                                    steps = parsed.steps
+                                                    updatedParts.add("ステップ${parsed.steps.size}件")
+                                                }
+                                            }
+                                            jsonIsError = false
+                                            jsonFeedback = "✅ ${updatedParts.joinToString("・")}を反映しました"
                                         },
                                         onFailure = { err ->
                                             jsonIsError = true
@@ -359,6 +402,34 @@ internal fun StepEditorDialog(
                                 color = if (jsonIsError) MaterialTheme.colorScheme.error else Color(0xFF15803D),
                             )
                         }
+                    }
+                }
+
+                // Target price & growth scenario card
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF0FDF4),
+                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = targetPrice,
+                            onValueChange = { targetPrice = it },
+                            label = { Text("🎯 目標株価（例: $550〜$600 (+30% / 2〜3年)）", fontSize = 10.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = growthScenario,
+                            onValueChange = { growthScenario = it },
+                            label = { Text("📈 成長シナリオ（2〜3年で何が伸びるか）", fontSize = 10.sp) },
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
 
@@ -517,7 +588,7 @@ internal fun StepEditorDialog(
                                 condition = s.condition.trim(),
                             )
                         }
-                        onSave(normalized)
+                        onSave(targetPrice.trim(), growthScenario.trim(), normalized)
                         onDismiss()
                     }
                 },

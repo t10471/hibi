@@ -43,6 +43,8 @@ data class StockScenario(
     val averageCost: String = "",     // 平均取得単価 (例: $280)
     val holdingNote: String = "",    // 保有状況・取得単価・メモ
     val targetHorizon: String,       // 例: "85〜100ドル（2〜3年中長期）"
+    val targetPrice: String = "",    // 例: "$550〜$600 (+30% / 2〜3年)"
+    val growthScenario: String = "", // 2〜3年の具体的な成長シナリオ
     val summary: String,             // 概要
     val geminiShareUrl: String? = null, // 当時のGemini会話共有URL
     val steps: List<BuyStep> = emptyList(),
@@ -170,6 +172,8 @@ data class NewWatchCandidate(
     val market: String = "NASDAQ",
     val name: String = "",
     val targetHorizon: String = "",
+    val targetPrice: String = "",
+    val growthScenario: String = "",
     val reason: String = "",
     val steps: List<BuyStep> = emptyList(),
 )

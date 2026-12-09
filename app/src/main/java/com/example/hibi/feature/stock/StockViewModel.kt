@@ -184,8 +184,15 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateScenarioSteps(scenarioId: String, newSteps: List<com.example.hibi.data.BuyStep>) {
+    fun updateScenarioPlan(
+        scenarioId: String,
+        targetPrice: String,
+        growthScenario: String,
+        newSteps: List<com.example.hibi.data.BuyStep>,
+    ) {
         if (newSteps.isEmpty()) return
+        val cleanTargetPrice = targetPrice.trim()
+        val cleanGrowthScenario = growthScenario.trim()
         val normalized = newSteps.mapIndexed { idx, s -> s.copy(step = idx + 1) }
         viewModelScope.launch {
             var updatedStatus: String? = null
@@ -206,7 +213,12 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
                             }
                             else -> scenario.status
                         }
-                        scenario.copy(steps = normalized, status = nextStatus)
+                        scenario.copy(
+                            targetPrice = cleanTargetPrice,
+                            growthScenario = cleanGrowthScenario,
+                            steps = normalized,
+                            status = nextStatus,
+                        )
                     } else {
                         scenario
                     }
@@ -224,7 +236,11 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
                     "isDone" to s.isDone,
                 )
             }
-            val firestoreUpdates = hashMapOf<String, Any>("steps" to stepsPayload)
+            val firestoreUpdates = hashMapOf<String, Any>(
+                "targetPrice" to cleanTargetPrice,
+                "growthScenario" to cleanGrowthScenario,
+                "steps" to stepsPayload,
+            )
             updatedStatus?.let { firestoreUpdates["status"] = it }
             remoteStore.updateScenarioFields(scenarioId, firestoreUpdates)
         }

@@ -11,6 +11,8 @@ object StockScenarioMapper {
         val market = data["market"] as? String ?: "TYO"
         val name = data["name"] as? String ?: ""
         val targetHorizon = data["targetHorizon"] as? String ?: ""
+        val targetPrice = data["targetPrice"] as? String ?: ""
+        val growthScenario = data["growthScenario"] as? String ?: ""
         val summary = data["summary"] as? String ?: ""
         val geminiShareUrl = data["geminiShareUrl"] as? String
         val fullText = data["fullText"] as? String ?: ""
@@ -45,6 +47,8 @@ object StockScenarioMapper {
             averageCost = averageCost,
             holdingNote = holdingNote,
             targetHorizon = targetHorizon,
+            targetPrice = targetPrice,
+            growthScenario = growthScenario,
             summary = summary,
             geminiShareUrl = geminiShareUrl,
             steps = steps,

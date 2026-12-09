@@ -60,7 +60,7 @@ import com.example.hibi.data.extractCurrentPrice
 internal fun StockScenarioCard(
     scenario: StockScenario,
     onToggleStep: (Int) -> Unit,
-    onUpdateSteps: (List<BuyStep>) -> Unit = {},
+    onUpdatePlan: (String, String, List<BuyStep>) -> Unit = { _, _, _ -> },
     onUpdateStatus: (String) -> Unit,
     onUpdateHoldingDetails: (String, String, String) -> Unit,
     onUpdateGeminiUrl: (String) -> Unit = {},
@@ -231,20 +231,42 @@ internal fun StockScenarioCard(
                 )
             }
             val currentPrice = extractCurrentPrice(scenario.latestPrice, scenario.latestVerdictReason)
-            if (currentPrice.isNotBlank()) {
+            if (currentPrice.isNotBlank() || scenario.targetPrice.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = androidx.compose.ui.graphics.Color(0xFFE0F2FE),
-                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFBAE6FD)),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "💵 現在: $currentPrice",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = androidx.compose.ui.graphics.Color(0xFF0369A1),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+                    if (currentPrice.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = androidx.compose.ui.graphics.Color(0xFFE0F2FE),
+                            border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFBAE6FD)),
+                        ) {
+                            Text(
+                                text = "💵 現在: $currentPrice",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = androidx.compose.ui.graphics.Color(0xFF0369A1),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (scenario.targetPrice.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = androidx.compose.ui.graphics.Color(0xFFDCFCE7),
+                            border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF86EFAC)),
+                        ) {
+                            Text(
+                                text = "🎯 目標: ${scenario.targetPrice}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = androidx.compose.ui.graphics.Color(0xFF15803D),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
             if (verdictMeta != null || verdictReason != null || scenario.latestScore != null || scenario.latestScoreBreakdown != null) {
@@ -484,6 +506,24 @@ internal fun StockScenarioCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (scenario.growthScenario.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFFF0FDF4),
+                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFBBF7D0)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    Text(
+                        text = "📈 成長シナリオ: ${scenario.growthScenario}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.ui.graphics.Color(0xFF14532D),
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+
             Text(
                 text = scenario.summary,
                 style = MaterialTheme.typography.bodyMedium,
@@ -519,7 +559,7 @@ internal fun StockScenarioCard(
             if (showStepsEditorDialog) {
                 StepEditorDialog(
                     scenario = scenario,
-                    onSave = { nextSteps -> onUpdateSteps(nextSteps) },
+                    onSave = { tp, gs, nextSteps -> onUpdatePlan(tp, gs, nextSteps) },
                     onDismiss = { showStepsEditorDialog = false },
                 )
             }

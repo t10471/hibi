@@ -693,6 +693,21 @@ private fun StockReportCard(
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
+                                            if (cand.targetPrice.isNotBlank()) {
+                                                Text(
+                                                    text = "🎯 目標株価: ${cand.targetPrice}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF15803D),
+                                                )
+                                            }
+                                            if (cand.growthScenario.isNotBlank()) {
+                                                Text(
+                                                    text = "📈 成長シナリオ: ${cand.growthScenario}",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF14532D),
+                                                )
+                                            }
                                             if (cand.reason.isNotBlank()) {
                                                 Text(
                                                     text = cand.reason,
@@ -932,13 +947,19 @@ private fun buildWatchCandidateGeminiPrompt(cand: NewWatchCandidate, reportDate:
         if (cand.targetHorizon.isNotBlank()) {
             appendLine("【AI 提示の狙い目・スパン】${cand.targetHorizon}")
         }
+        if (cand.targetPrice.isNotBlank()) {
+            appendLine("【AI 提示の目標株価】${cand.targetPrice}")
+        }
+        if (cand.growthScenario.isNotBlank()) {
+            appendLine("【AI 提示の成長シナリオ】${cand.growthScenario}")
+        }
         if (cand.reason.isNotBlank()) {
             appendLine("【AI 提案理由】${cand.reason}")
         }
         appendLine()
         appendLine("【確認したいこと】")
-        appendLine("1. 事業競争力（モート）・直近決算の業績トレンドと今後6〜12ヶ月の成長カタリスト")
-        appendLine("2. 現在の株価バリュエーションと、狙い目価格帯（${cand.targetHorizon.ifBlank { "中長期目線" }}）の妥当性・押し目ライン")
+        appendLine("1. 事業競争力（モート）・直近決算の業績トレンドと、今後2〜3年で何がどう伸びるか（具体的な成長シナリオ）")
+        appendLine("2. 現在の株価バリュエーション、中長期の目標株価（アップサイド%）と狙い目価格帯（${cand.targetHorizon.ifBlank { "中長期目線" }}）の妥当性")
         appendLine("3. 最大の下振れリスク・反証シナリオ（何が起きたら投資前提が崩れるか）")
         appendLine("4. 分割エントリーするなら何の指標・イベント（決算・金利・需給）を見て何回に分けて買うべきか")
         append("5. 今すぐ Watch 登録すべきか、見送り（または既存 Watch との比較で優先度）をどう判断するか")

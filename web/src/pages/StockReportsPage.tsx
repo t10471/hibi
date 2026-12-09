@@ -135,9 +135,19 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
       status: 'WATCH',
       holdingNote: '',
       targetHorizon: cand.targetHorizon || '中期監視',
+      targetPrice: cand.targetPrice || '',
+      growthScenario: cand.growthScenario || '',
       summary: cand.reason,
       steps,
-      fullText: `【AI地合い連動提案】\n${cand.reason}\n\n目安・想定期間: ${cand.targetHorizon}`,
+      fullText: [
+        '【AI地合い連動提案】',
+        cand.reason,
+        cand.targetPrice ? `目標株価: ${cand.targetPrice}` : '',
+        cand.growthScenario ? `成長シナリオ: ${cand.growthScenario}` : '',
+        `目安・想定期間: ${cand.targetHorizon}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       createdAt: new Date().toISOString(),
     });
   };
@@ -988,6 +998,21 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                         {cand.targetHorizon}
                                       </span>
                                     ) : null}
+                                    {cand.targetPrice ? (
+                                      <span
+                                        style={{
+                                          fontSize: 11,
+                                          color: '#15803d',
+                                          background: '#dcfce7',
+                                          border: '1px solid #86efac',
+                                          borderRadius: 999,
+                                          padding: '1px 7px',
+                                          marginLeft: 6,
+                                        }}
+                                      >
+                                        🎯 {cand.targetPrice}
+                                      </span>
+                                    ) : null}
                                   </div>
                                   <span
                                     style={{
@@ -1002,6 +1027,11 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                     {isHolding ? '💼 保有中' : isActive ? '👀 Watch中' : '未登録'}
                                   </span>
                                 </div>
+                                {cand.growthScenario && (
+                                  <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '4px 8px', marginTop: 4 }}>
+                                    <strong>📈 成長シナリオ:</strong> {cand.growthScenario}
+                                  </div>
+                                )}
                                 <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>{cand.reason}</div>
                               </label>
 

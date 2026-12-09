@@ -291,6 +291,8 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
     symbol_to_existing_steps: dict[str, list[dict[str, Any]]] = {}
     symbol_to_horizon: dict[str, str] = {}
     symbol_to_status: dict[str, str] = {}
+    symbol_to_target_price: dict[str, str] = {}
+    symbol_to_growth_scenario: dict[str, str] = {}
     active_count = 0
 
     for doc in scenario_docs:
@@ -306,12 +308,16 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         average_cost = str(d.get("averageCost", "")).strip()
         holding_note = str(d.get("holdingNote", "")).strip()
         raw_steps = [s for s in (d.get("steps") or []) if isinstance(s, dict)]
+        target_price = str(d.get("targetPrice", "")).strip()
+        growth_scenario = str(d.get("growthScenario", "")).strip()
         if symbol:
             sym_key = normalize_symbol_key(symbol)
             symbol_to_doc_ref[sym_key] = doc.reference
             symbol_to_existing_steps[sym_key] = raw_steps
             symbol_to_horizon[sym_key] = str(d.get("targetHorizon", "")).strip()
             symbol_to_status[sym_key] = st
+            symbol_to_target_price[sym_key] = target_price
+            symbol_to_growth_scenario[sym_key] = growth_scenario
             existing_symbols.append(f"{name} ({symbol}:{market}) [{st}]")
 
         steps_desc = []
@@ -338,11 +344,17 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
             if needs_schedule
             else ""
         )
+        missing_thesis_note = (
+            "- 目標株価・成長シナリオ: ⚠️ 未設定（JSONの `targetPrice` と `growthScenario` に中長期の目標株価・上昇余地と2〜3年の成長筋書きを必ず補完出力すること）\n"
+            if not target_price or not growth_scenario
+            else f"- 目標株価: {target_price}\n- 成長シナリオ: {growth_scenario}\n"
+        )
         entry = (
             f"### {name} ({symbol}:{market}) [ステータス: {st}]\n"
             + holding_line
             + schedule_note
-            + f"- 目標・期間: {d.get('targetHorizon')}\n"
+            + missing_thesis_note
+            + f"- 狙い目・期間: {d.get('targetHorizon')}\n"
             + f"- 要約: {d.get('summary')}\n"
             + "\n".join(steps_desc)
         )
@@ -359,6 +371,8 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         "symbol_to_existing_steps": symbol_to_existing_steps,
         "symbol_to_horizon": symbol_to_horizon,
         "symbol_to_status": symbol_to_status,
+        "symbol_to_target_price": symbol_to_target_price,
+        "symbol_to_growth_scenario": symbol_to_growth_scenario,
         "active_count": active_count,
     }
 

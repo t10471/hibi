@@ -115,6 +115,8 @@ def run_daily(
     symbol_to_existing_steps: dict[str, list[dict[str, Any]]] = ctx["symbol_to_existing_steps"]
     symbol_to_horizon: dict[str, str] = ctx["symbol_to_horizon"]
     symbol_to_status: dict[str, str] = ctx.get("symbol_to_status", {})
+    symbol_to_target_price: dict[str, str] = ctx.get("symbol_to_target_price", {})
+    symbol_to_growth_scenario: dict[str, str] = ctx.get("symbol_to_growth_scenario", {})
 
     if active_count == 0:
         print("[INFO] No active HOLDING/WATCH scenarios; skipping daily action check.")
@@ -170,6 +172,7 @@ def run_daily(
         "  - **【エントリー合格ライン（ゲート全通過またはFearバイパス成立時）】**: **70〜100点＝本買い好機 (`BUY` / `ADD`)**、**60〜69点＝お試し買い・少額打診 (`BUY` / `ADD`)**、**59点以下＝待機 (`WATCH` / `HOLD`)**。\n"
         "- 4) 各銘柄の `oneLiner` は **『総合XX点｜現在株価と、あと何点・どの指標／価格で次段階（お試し60点・本買い70点）に届くか（またはゲートNG理由）』** を1〜2文で書いてください。\n"
         "- 5) 『⚠️ スケジュール未整備』と付記されている銘柄（`DROP` 以外）や、最新株価に対して水準や日程が大幅に乖離している銘柄のみ、JSON内の `updatedSteps` に **具体的な時期・`notifyDate` (`YYYY-MM-DD`, 本日以降)・価格条件入りの未購入ステップ（2回分）** を入れてください（すでに適切なスケジュールがある銘柄は `updatedSteps` を省略してJSONサイズを抑えてください）。\n"
+        "- 6) 『目標株価・成長シナリオ: ⚠️ 未設定』の銘柄は、JSON内に `targetPrice`（中長期2〜3年の目標株価と現在値比アップサイド%、例: `$540〜$600 (+30% / 2〜3年)`）と `growthScenario`（何がどう伸びて目標株価に届くかの1〜2文の成長筋書き）を必ず補完出力してください。\n"
         "- ※本文は冗長な長文を避け、「本日の地合いサマリー」＋「全銘柄サマリー表（総合点・5軸内訳 価/時/チ/イ/前・判定・一言結論）」＋「BUY / ADD / スコア65点以上の注目銘柄の補足（各2〜3行）」で簡潔にまとめ、末尾の ```json ... ``` ブロックを途中で切らさず必ず閉じてください。Markdownテーブルは行間に空行を入れないでください。\n\n"
         "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください：\n"
         "```json\n"
@@ -184,6 +187,8 @@ def run_daily(
         '      "scoreBreakdown": {"price": 22, "timing": 11, "technical": 12, "event": 8, "fundamental": 15},\n'
         '      "fearBypass": false,\n'
         '      "fearBypassReason": "",\n'
+        '      "targetPrice": "例: $540〜$600 (+30% / 2〜3年) ※未設定銘柄のみ補完",\n'
+        '      "growthScenario": "例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大 ※未設定銘柄のみ補完",\n'
         '      "oneLiner": "総合68点｜現在株価〇〇 → 目標帯近辺で打診目前、あと押し目確認で70点超え",\n'
         '      "updatedSteps": [\n'
         '        {"step": 1, "period": "例: 2026年12月上旬（次回押し目）", "notifyDate": "YYYY-MM-DD", "ratio": "40%", "aim": "初回打診", "condition": "例: 575円以下への押し目確認"},\n'
@@ -216,6 +221,8 @@ def run_daily(
                 "entryTier",
                 "fearBypass",
                 "fearBypassReason",
+                "targetPrice",
+                "growthScenario",
             )
             if k in v
         }
@@ -276,6 +283,10 @@ def run_daily(
                 patch["latestFearBypassReason"] = v["fearBypassReason"]
             elif not v.get("fearBypass"):
                 patch["latestFearBypassReason"] = ""
+            if v.get("targetPrice") and not symbol_to_target_price.get(sym_u):
+                patch["targetPrice"] = v["targetPrice"]
+            if v.get("growthScenario") and not symbol_to_growth_scenario.get(sym_u):
+                patch["growthScenario"] = v["growthScenario"]
             if v["verdict"] != "DROP":
                 existing_steps = symbol_to_existing_steps.get(sym_u)
                 merged = (
@@ -379,6 +390,8 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         '      "market": "NASDAQ や NYSE や TYO など",\n'
         '      "name": "企業名",\n'
         '      "targetHorizon": "現在値$xxx / 狙い目$yyy〜zzz（期間目安）",\n'
+        '      "targetPrice": "目標株価$aaa〜$bbb（現在値比+XX% / 2〜3年）",\n'
+        '      "growthScenario": "今後2〜3年で何がどう伸びて目標株価に到達するかの具体的な成長ドライバー・EPS/売上筋書き（1〜2文）",\n'
         '      "reason": "中長期セクターの追い風と企業優位性の要約（1〜2行）",\n'
         '      "steps": [\n'
         '        {"step": 1, "period": "例: 2026年12月上旬（直近押し目）", "notifyDate": "YYYY-MM-DD（1〜2週間後のチェック日）", "ratio": "30%", "aim": "初回打診エントリー", "condition": "例: 現在$185→$172以下または25日線タッチ"},\n'

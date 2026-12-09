@@ -419,6 +419,12 @@ def parse_action_payload(
                 action_entry["scoreBreakdown"] = breakdown
             if gated["score"] is not None:
                 action_entry["score"] = gated["score"]
+            target_price = str(item.get("targetPrice", "")).strip()[:80]
+            if target_price:
+                action_entry["targetPrice"] = target_price
+            growth_scenario = str(item.get("growthScenario", "")).strip()[:300]
+            if growth_scenario:
+                action_entry["growthScenario"] = growth_scenario
             updated_steps = normalize_steps(item.get("updatedSteps"), base_date=base_date)
             if updated_steps:
                 action_entry["updatedSteps"] = updated_steps
@@ -432,20 +438,25 @@ def parse_action_payload(
         if not sym:
             continue
         target_horizon = str(item.get("targetHorizon", "")).strip()
+        target_price = str(item.get("targetPrice", "")).strip()[:80]
+        growth_scenario = str(item.get("growthScenario", "")).strip()[:300]
         reason = str(item.get("reason", "")).strip()
         steps = normalize_steps(item.get("steps"), base_date=base_date) or default_split_steps(
             reason, target_horizon, base_date=base_date
         )
-        candidates.append(
-            {
-                "symbol": sym,
-                "market": (str(item.get("market", "NASDAQ")).strip() or "NASDAQ").upper(),
-                "name": str(item.get("name", sym)).strip() or sym,
-                "targetHorizon": target_horizon,
-                "reason": reason,
-                "steps": steps,
-            }
-        )
+        cand_obj: dict[str, Any] = {
+            "symbol": sym,
+            "market": (str(item.get("market", "NASDAQ")).strip() or "NASDAQ").upper(),
+            "name": str(item.get("name", sym)).strip() or sym,
+            "targetHorizon": target_horizon,
+            "reason": reason,
+            "steps": steps,
+        }
+        if target_price:
+            cand_obj["targetPrice"] = target_price
+        if growth_scenario:
+            cand_obj["growthScenario"] = growth_scenario
+        candidates.append(cand_obj)
 
     return (actions, candidates)
 

@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
 import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { ScoreBreakdownBar } from './components/ScoreBreakdownBar';
-import { StepEditorModal } from './components/StepEditorModal';
+import { ScenarioPlanPatch, StepEditorModal } from './components/StepEditorModal';
 import { db } from './firebase';
 import { useStockScenarios } from './hooks/useStockScenarios';
-import { BuyStep, ScenarioStatus, StockScenario } from './types';
+import { ScenarioStatus, StockScenario } from './types';
 import { effectiveStatus, extractCurrentPrice, isBuyOpportunity, isFullBuyOpportunity, statusMeta, verdictBadgeMeta } from './utils/verdictMeta';
 
 interface ListPageProps {
@@ -113,11 +113,15 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
     await updateDoc(doc(db, 'stock_scenarios', sc.id), updates);
   };
 
-  const handleSaveSteps = async (sc: StockScenario, nextSteps: BuyStep[]) => {
+  const handleSaveSteps = async (sc: StockScenario, patch: ScenarioPlanPatch) => {
     if (!sc.id) return;
-    const anyDone = nextSteps.some((s) => s.isDone);
+    const anyDone = patch.steps.some((s) => s.isDone);
     const curStatus = effectiveStatus(sc);
-    const updates: Record<string, any> = { steps: nextSteps };
+    const updates: Record<string, any> = {
+      targetPrice: patch.targetPrice,
+      growthScenario: patch.growthScenario,
+      steps: patch.steps,
+    };
     if (anyDone && curStatus === 'WATCH') {
       updates.status = 'HOLDING';
     } else if (!anyDone && curStatus === 'HOLDING' && !sc.holdingQuantity?.trim() && !sc.averageCost?.trim()) {
@@ -262,6 +266,21 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
                       <div style={{ fontSize: 13, color: '#1d4ed8', fontWeight: 'bold' }}>{sc.targetHorizon}</div>
+                      {sc.targetPrice && (
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 'bold',
+                            color: '#15803d',
+                            background: '#dcfce7',
+                            border: '1px solid #86efac',
+                            borderRadius: 999,
+                            padding: '1px 9px',
+                          }}
+                        >
+                          🎯 目標: {sc.targetPrice}
+                        </span>
+                      )}
                       {(() => {
                         const curPrice = extractCurrentPrice(sc.latestPrice, sc.latestVerdictReason);
                         if (!curPrice) return null;
@@ -621,7 +640,23 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                   )}
                 </div>
 
-                <p style={{ fontSize: 14, color: '#4b5563', margin: '8px 0 10px 0', lineHeight: 1.5 }}>{sc.summary}</p>
+                {sc.growthScenario && (
+                  <div
+                    style={{
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: 8,
+                      padding: '8px 12px',
+                      margin: '8px 0 6px 0',
+                      fontSize: 13,
+                      color: '#14532d',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <strong>📈 成長シナリオ:</strong> {sc.growthScenario}
+                  </div>
+                )}
+                <p style={{ fontSize: 14, color: '#4b5563', margin: '6px 0 10px 0', lineHeight: 1.5 }}>{sc.summary}</p>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
@@ -681,7 +716,7 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
       {editingStepsScenario && (
         <StepEditorModal
           scenario={editingStepsScenario}
-          onSave={(nextSteps) => handleSaveSteps(editingStepsScenario, nextSteps)}
+          onSave={(patch) => handleSaveSteps(editingStepsScenario, patch)}
           onClose={() => setEditingStepsScenario(null)}
         />
       )}

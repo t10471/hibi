@@ -182,7 +182,9 @@ fun StockScreen(
                                     StockScenarioCard(
                                         scenario = scenario,
                                         onToggleStep = { stepNumber -> vm.toggleStepDone(scenario.id, stepNumber) },
-                                        onUpdateSteps = { steps -> vm.updateScenarioSteps(scenario.id, steps) },
+                                        onUpdatePlan = { targetPrice, growthScenario, steps ->
+                                            vm.updateScenarioPlan(scenario.id, targetPrice, growthScenario, steps)
+                                        },
                                         onUpdateStatus = { next -> vm.updateScenarioStatus(scenario.id, next) },
                                         onUpdateHoldingDetails = { qty, avg, note ->
                                             vm.updateHoldingDetails(scenario.id, qty, avg, note)

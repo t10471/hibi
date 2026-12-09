@@ -1,9 +1,15 @@
 import { useMemo, useState } from 'react';
 import { BuyStep, StockScenario } from '../types';
 
+export interface ScenarioPlanPatch {
+  targetPrice: string;
+  growthScenario: string;
+  steps: BuyStep[];
+}
+
 interface StepEditorModalProps {
   scenario: StockScenario;
-  onSave: (steps: BuyStep[]) => Promise<void>;
+  onSave: (patch: ScenarioPlanPatch) => Promise<void>;
   onClose: () => void;
 }
 
@@ -15,7 +21,13 @@ function todayIso(): string {
   return `${y}-${m}-${day}`;
 }
 
-function parseStepsFromJson(raw: string): BuyStep[] {
+interface ParsedPlanJson {
+  steps: BuyStep[];
+  targetPrice?: string;
+  growthScenario?: string;
+}
+
+function parsePlanFromJson(raw: string): ParsedPlanJson {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error('JSONが空です');
 
@@ -52,11 +64,14 @@ function parseStepsFromJson(raw: string): BuyStep[] {
     ? parsed.steps
     : [];
 
-  if (arr.length === 0) {
-    throw new Error('有効な steps 配列が見つかりませんでした（[{"ratio":"20%", ...}] または {"steps":[...]} 形式にしてください）');
+  const targetPrice = typeof parsed?.targetPrice === 'string' ? parsed.targetPrice.trim() : undefined;
+  const growthScenario = typeof parsed?.growthScenario === 'string' ? parsed.growthScenario.trim() : undefined;
+
+  if (arr.length === 0 && !targetPrice && !growthScenario) {
+    throw new Error('有効な steps 配列、targetPrice、または growthScenario が見つかりませんでした');
   }
 
-  return arr.map((item, idx) => ({
+  const steps = arr.map((item, idx) => ({
     step: idx + 1,
     period: String(item?.period ?? '').trim(),
     notifyDate: String(item?.notifyDate ?? '').trim(),
@@ -66,6 +81,8 @@ function parseStepsFromJson(raw: string): BuyStep[] {
     isDone: Boolean(item?.isDone),
     isNotified: Boolean(item?.isNotified),
   }));
+
+  return { steps, targetPrice, growthScenario };
 }
 
 export function buildGeminiStepsPrompt(sc: StockScenario): string {
@@ -94,7 +111,9 @@ export function buildGeminiStepsPrompt(sc: StockScenario): string {
       ``,
       `## 対象銘柄`,
       `- 銘柄名: ${sc.name} (${sc.symbol}:${sc.market})`,
-      `- 目標・投資期間: ${sc.targetHorizon || '未設定'}`,
+      `- 狙い目・投資期間: ${sc.targetHorizon || '未設定'}`,
+      `- 目標株価: ${sc.targetPrice || '未設定（最新業績・バリュエーションから2〜3年目標株価とアップサイド%を提案してください）'}`,
+      `- 成長シナリオ: ${sc.growthScenario || '未設定（2〜3年で何がどう伸びて目標株価に届くかを1〜2文で提案してください）'}`,
       `- 現在株価: ${sc.latestPrice || '最新を検索して確認'}`,
       sc.latestVerdictReason ? `- 直近AI診断: ${sc.latestVerdictReason}` : '',
       `- 本日日付: ${today}`,
@@ -113,9 +132,11 @@ export function buildGeminiStepsPrompt(sc: StockScenario): string {
       `- 例: 未購入分${remainingPct !== null ? `（残り${remainingPct}%）` : ''}のうち、まず少額（15%程度）を打診買いに回し、残りをイベント通過後・押し目に配分したい`,
       ``,
       `## 出力形式ルール（厳守）`,
-      `購入済みステップはアプリ側で自動保持するため、**新しく入れ替える「未購入ステップのみ」**を以下の JSON 形式で \`\`\`json ... \`\`\` として出力してください：`,
+      `購入済みステップはアプリ側で自動保持するため、**目標株価 (\`targetPrice\`)・成長シナリオ (\`growthScenario\`)・新しく入れ替える「未購入ステップのみ」**を以下の JSON 形式で \`\`\`json ... \`\`\` として出力してください：`,
       '```json',
       `{`,
+      `  "targetPrice": "例: $550〜$600 (+30% / 2〜3年)",`,
+      `  "growthScenario": "例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大、PER再評価で目標到達",`,
       `  "steps": [`,
       `    {`,
       `      "step": ${doneSteps.length + 1},`,
@@ -140,7 +161,9 @@ export function buildGeminiStepsPrompt(sc: StockScenario): string {
     ``,
     `## 対象銘柄`,
     `- 銘柄名: ${sc.name} (${sc.symbol}:${sc.market})`,
-    `- 目標・投資期間: ${sc.targetHorizon || '未設定'}`,
+    `- 狙い目・投資期間: ${sc.targetHorizon || '未設定'}`,
+    `- 目標株価: ${sc.targetPrice || '未設定（最新業績・バリュエーションから2〜3年目標株価とアップサイド%を提案してください）'}`,
+    `- 成長シナリオ: ${sc.growthScenario || '未設定（2〜3年で何がどう伸びて目標株価に届くかを1〜2文で提案してください）'}`,
     `- 現在株価: ${sc.latestPrice || '最新を検索して確認'}`,
     sc.latestVerdictReason ? `- 直近AI診断: ${sc.latestVerdictReason}` : '',
     `- 本日日付: ${today}`,
@@ -154,9 +177,11 @@ export function buildGeminiStepsPrompt(sc: StockScenario): string {
     `- 例: 今回はお試し買い圏なので、第1回を「20%（少額打診）」で先頭に追加し、残りを第2回・第3回に配分して合計100%にしたい`,
     ``,
     `## 出力形式ルール（厳守）`,
-    `最後に必ず以下の JSON 形式だけを \`\`\`json ... \`\`\` で出力してください（アプリへそのまま貼り付けて取り込みます）：`,
+    `最後に必ず以下の JSON 形式（目標株価・成長シナリオ・steps）だけを \`\`\`json ... \`\`\` で出力してください（アプリへそのまま貼り付けて取り込みます）：`,
     '```json',
     `{`,
+    `  "targetPrice": "例: $550〜$600 (+30% / 2〜3年)",`,
+    `  "growthScenario": "例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大、PER再評価で目標到達",`,
     `  "steps": [`,
     `    {`,
     `      "step": 1,`,
@@ -176,6 +201,8 @@ export function buildGeminiStepsPrompt(sc: StockScenario): string {
 }
 
 export function StepEditorModal({ scenario, onSave, onClose }: StepEditorModalProps) {
+  const [targetPrice, setTargetPrice] = useState(scenario.targetPrice || '');
+  const [growthScenario, setGrowthScenario] = useState(scenario.growthScenario || '');
   const [steps, setSteps] = useState<BuyStep[]>(() =>
     (scenario.steps || []).map((s, idx) => ({
       ...s,
@@ -247,7 +274,7 @@ export function StepEditorModal({ scenario, onSave, onClose }: StepEditorModalPr
   };
 
   const handleCopyPrompt = async () => {
-    const prompt = buildGeminiStepsPrompt({ ...scenario, steps });
+    const prompt = buildGeminiStepsPrompt({ ...scenario, targetPrice, growthScenario, steps });
     try {
       await navigator.clipboard.writeText(prompt);
       setCopied(true);
@@ -259,24 +286,34 @@ export function StepEditorModal({ scenario, onSave, onClose }: StepEditorModalPr
 
   const handleApplyJson = () => {
     try {
-      const parsed = parseStepsFromJson(jsonInput);
-      const existingDone = steps.filter((s) => s.isDone);
-      if (keepDoneOnImport && existingDone.length > 0) {
-        const incomingPending = parsed.filter((s) => !s.isDone);
-        const merged = [...existingDone, ...(incomingPending.length > 0 ? incomingPending : parsed)].map((s, i) => ({
-          ...s,
-          step: i + 1,
-        }));
-        setSteps(merged);
-        setJsonError(null);
-        setJsonSuccess(
-          `✅ 購入済${existingDone.length}件を維持し、未購入${incomingPending.length > 0 ? incomingPending.length : parsed.length}件を更新しました（下の内容を確認して「保存」）`,
-        );
-      } else {
-        setSteps(parsed);
-        setJsonError(null);
-        setJsonSuccess(`✅ ${parsed.length}件のステップを反映しました（下の内容を確認して「保存」してください）`);
+      const parsed = parsePlanFromJson(jsonInput);
+      const updatedParts: string[] = [];
+      if (parsed.targetPrice) {
+        setTargetPrice(parsed.targetPrice);
+        updatedParts.push('目標株価');
       }
+      if (parsed.growthScenario) {
+        setGrowthScenario(parsed.growthScenario);
+        updatedParts.push('成長シナリオ');
+      }
+      if (parsed.steps.length > 0) {
+        const existingDone = steps.filter((s) => s.isDone);
+        if (keepDoneOnImport && existingDone.length > 0) {
+          const incomingPending = parsed.steps.filter((s) => !s.isDone);
+          const nextPending = incomingPending.length > 0 ? incomingPending : parsed.steps;
+          const merged = [...existingDone, ...nextPending].map((s, i) => ({
+            ...s,
+            step: i + 1,
+          }));
+          setSteps(merged);
+          updatedParts.push(`購入済${existingDone.length}件維持＋未購入${nextPending.length}件`);
+        } else {
+          setSteps(parsed.steps);
+          updatedParts.push(`ステップ${parsed.steps.length}件`);
+        }
+      }
+      setJsonError(null);
+      setJsonSuccess(`✅ ${updatedParts.join('・')}を反映しました（下の内容を確認して「保存」）`);
     } catch (err: any) {
       setJsonSuccess(null);
       setJsonError(err?.message || 'JSONの解析に失敗しました');
@@ -300,7 +337,11 @@ export function StepEditorModal({ scenario, onSave, onClose }: StepEditorModalPr
         isDone: Boolean(s.isDone),
         isNotified: Boolean(s.isNotified),
       }));
-      await onSave(normalized);
+      await onSave({
+        targetPrice: targetPrice.trim(),
+        growthScenario: growthScenario.trim(),
+        steps: normalized,
+      });
       onClose();
     } catch (err: any) {
       alert(`保存に失敗しました: ${err?.message || err}`);
@@ -445,6 +486,44 @@ export function StepEditorModal({ scenario, onSave, onClose }: StepEditorModalPr
             >
               {keepDoneOnImport && doneCount > 0 ? '未購入分のみ反映' : 'JSONをフォームに反映'}
             </button>
+          </div>
+        </div>
+
+        {/* 目標株価・成長シナリオ編集ブロック */}
+        <div
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: 8,
+            padding: 12,
+            marginBottom: 14,
+            display: 'grid',
+            gap: 8,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 'bold', color: '#166534', marginBottom: 3 }}>
+              🎯 目標株価・上昇余地（例: $550〜$600 (+30% / 2〜3年)）
+            </div>
+            <input
+              type="text"
+              value={targetPrice}
+              onChange={(e) => setTargetPrice(e.target.value)}
+              placeholder="例: $550〜$600（現在値比+30% / 2〜3年）"
+              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 9px', fontSize: 12, borderRadius: 6, border: '1px solid #86efac', background: '#fff' }}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 'bold', color: '#166534', marginBottom: 3 }}>
+              📈 成長シナリオ（今後2〜3年で何がどう伸びて目標株価に届くか）
+            </div>
+            <textarea
+              value={growthScenario}
+              onChange={(e) => setGrowthScenario(e.target.value)}
+              placeholder="例: da Vinci 5 の病院導入加速と消耗品・保守のリカーリング収益（+15〜20%成長）でEPS拡大、PER40倍回帰で$550〜$600を目指す"
+              rows={2}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 9px', fontSize: 12, borderRadius: 6, border: '1px solid #86efac', background: '#fff' }}
+            />
           </div>
         </div>
 

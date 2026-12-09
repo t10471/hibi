@@ -411,6 +411,36 @@ class StockPipelineTest(unittest.TestCase):
         self.assertFalse(a3["fearBypass"])
         self.assertEqual(a3["score"], 59)
 
+    def test_parse_target_price_and_growth_scenario(self):
+        payload = """```json
+        {
+          "actions": [{
+            "symbol": "ISRG",
+            "status": "HOLDING",
+            "verdict": "ADD",
+            "score": 75,
+            "scoreBreakdown": {"price": 20, "timing": 14, "technical": 16, "event": 7, "fundamental": 18},
+            "targetPrice": "$550〜$600 (+30% / 2〜3年)",
+            "growthScenario": "da Vinci 5 導入加速と消耗品リカーリング売上+18%成長でEPS拡大",
+            "oneLiner": "総合75点"
+          }],
+          "newWatchCandidates": [{
+            "symbol": "PANW",
+            "market": "NASDAQ",
+            "name": "Palo Alto Networks",
+            "targetHorizon": "現在$190 / 狙い目$175〜$182（2〜3年）",
+            "targetPrice": "$240〜$260 (+30% / 2〜3年)",
+            "growthScenario": "プラットフォーム統合とAIセキュリティARR年率+25%成長で高マージン拡大",
+            "reason": "サイバーセキュリティ構造追い風"
+          }]
+        }
+        ```"""
+        actions, cands = parse_action_payload(payload)
+        self.assertEqual(actions[0]["targetPrice"], "$550〜$600 (+30% / 2〜3年)")
+        self.assertIn("da Vinci 5", actions[0]["growthScenario"])
+        self.assertEqual(cands[0]["targetPrice"], "$240〜$260 (+30% / 2〜3年)")
+        self.assertIn("ARR年率+25%", cands[0]["growthScenario"])
+
 
 if __name__ == "__main__":
     unittest.main()
