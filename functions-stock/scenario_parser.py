@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 JST = dt.timezone(dt.timedelta(hours=9))
-VALID_VERDICTS = {"BUY", "ADD", "HOLD", "WATCH", "TRIM", "DROP", "GO", "WAIT", "ABORT"}
+VALID_VERDICTS = {"BUY", "ADD", "HOLD", "WATCH", "TRIM", "SELL", "DROP", "GO", "WAIT", "ABORT"}
 
 AI_KNOWLEDGE_TAG = "AI自動振り返り"
 MAX_INJECTED_KNOWLEDGE_ITEMS = 12

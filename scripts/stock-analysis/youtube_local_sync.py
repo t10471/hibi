@@ -193,10 +193,13 @@ def build_summary_prompt(entry: dict[str, Any], transcript: str) -> str:
         f"## 概要欄の目次\n{chapters_block}\n\n"
         f"## 動画文字起こし\n{transcript_block}\n\n"
         "必ず次の JSON 形式だけを出力してください（マークダウンのコードブロックあり/なし不問、余計な前置き不要）：\n"
+        "※重要: 動画内で紹介されていても『値動きが激しくておすすめしない』『仕手・材料株』『下方修正・訴訟・規制警戒』と注意喚起されている銘柄は、必ず `cautionOrAvoidStocks` に入れ、絶対に `positiveThemesOrStocks` に入れないこと。\n"
         "{\n"
         '  "marketMood": "強気 / やや強気 / 中立 / やや弱気 / 警戒 のいずれか",\n'
         '  "summary": "1) 地合い・指数/金利/為替の要点、2) 注目セクター・テーマ、3) 警戒リスク・イベント、4) 個別銘柄の材料まとめ を4〜6行の簡潔な日本語箇条書きで記述（最大600字）",\n'
-        '  "mentionedSymbols": ["動画内で重要トピックとして言及された企業名やティッカーを最大10個"],\n'
+        '  "positiveThemesOrStocks": ["構造的追い風・好業績として前向きに評価されたセクター・テーマ・銘柄（理由一言付き、最大6個）"],\n'
+        '  "cautionOrAvoidStocks": ["値動きが激しく非推奨・材料株・下方修正・訴訟・セクター逆風など警戒すべき銘柄やセクター（理由一言付き、最大6個）"],\n'
+        '  "neutralMentions": ["上記以外の単なる決算速報・ニュース・指数言及として出た銘柄（最大6個）"],\n'
         '  "keyDrivers": ["相場を動かしている主因を1〜3個（短文）"],\n'
         '  "risks": ["指摘されたリスク・注意点を1〜3個（短文）"]\n'
         "}"
@@ -270,12 +273,26 @@ def parse_summary_output(raw: str) -> dict[str, Any]:
     """Parse Gemini CLI JSON/text output into normalized stock brief fields."""
     text, parsed = _unwrap_gemini_json_candidate(raw)
     if parsed and str(parsed.get("summary") or "").strip():
+        positives = [
+            str(x).strip() for x in (parsed.get("positiveThemesOrStocks") or []) if str(x).strip()
+        ][:8]
+        cautions = [
+            str(x).strip() for x in (parsed.get("cautionOrAvoidStocks") or []) if str(x).strip()
+        ][:8]
+        neutrals = [
+            str(x).strip() for x in (parsed.get("neutralMentions") or []) if str(x).strip()
+        ][:8]
+        raw_mentioned = [
+            str(x).strip() for x in (parsed.get("mentionedSymbols") or []) if str(x).strip()
+        ]
+        mentioned = raw_mentioned[:12] if raw_mentioned else (positives + cautions + neutrals)[:12]
         return {
             "marketMood": str(parsed.get("marketMood") or "").strip(),
             "summary": str(parsed.get("summary") or "").strip(),
-            "mentionedSymbols": [
-                str(x).strip() for x in (parsed.get("mentionedSymbols") or []) if str(x).strip()
-            ][:12],
+            "positiveThemesOrStocks": positives,
+            "cautionOrAvoidStocks": cautions,
+            "neutralMentions": neutrals,
+            "mentionedSymbols": mentioned,
             "keyDrivers": [
                 str(x).strip() for x in (parsed.get("keyDrivers") or []) if str(x).strip()
             ][:5],
@@ -284,6 +301,9 @@ def parse_summary_output(raw: str) -> dict[str, Any]:
     return {
         "marketMood": "",
         "summary": text[:780].strip(),
+        "positiveThemesOrStocks": [],
+        "cautionOrAvoidStocks": [],
+        "neutralMentions": [],
         "mentionedSymbols": [],
         "keyDrivers": [],
         "risks": [],
@@ -509,14 +529,30 @@ def _sync_channel_group(
 
         for entry in recent_entries:
             vid = entry["videoId"]
+            existing_data: dict[str, Any] = {}
+            is_retry_for_transcript = False
             if db is not None and not force:
                 existing = db.collection(collection_name).document(vid).get()
-                if existing.exists and (existing.to_dict() or {}).get("summary"):
-                    print(f"[SKIP] Already summarized ({domain}): {vid} ({entry['title'][:36]})")
-                    continue
+                if existing.exists:
+                    existing_data = existing.to_dict() or {}
+                    has_summary = bool(existing_data.get("summary"))
+                    has_transcript = (
+                        int(existing_data.get("transcriptChars") or 0) > 0
+                        or str(existing_data.get("sourceKind") or "") == "local_transcript_gemini_cli"
+                    )
+                    if has_summary and has_transcript:
+                        print(f"[SKIP] Already summarized with transcript ({domain}): {vid} ({entry['title'][:36]})")
+                        continue
+                    if has_summary and not has_transcript:
+                        is_retry_for_transcript = True
 
-            print(f"[INFO] Processing ({domain}) {vid}: {entry['title']}")
+            print(
+                f"[INFO] {'Retrying captions' if is_retry_for_transcript else 'Processing'} ({domain}) {vid}: {entry['title']}"
+            )
             transcript = fetch_transcript_with_ytdlp(entry["url"], vid)
+            if is_retry_for_transcript and not transcript:
+                print(f"[SKIP] Still no captions available ({domain}): {vid}")
+                continue
             source_kind = "local_transcript_gemini_cli" if transcript else "local_metadata_gemini_cli"
             print(f"[INFO] Transcript chars={len(transcript)}, chapters={len(entry.get('chapters') or [])}")
 

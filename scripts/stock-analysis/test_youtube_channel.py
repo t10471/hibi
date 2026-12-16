@@ -169,6 +169,49 @@ NVIDIAの公聴会に注意が必要です
         self.assertEqual(parsed["targetMusclesOrTopics"], ["EAA", "筋肥大"])
         self.assertEqual(parsed["cautions"], ["過剰摂取に注意"])
 
+    def test_stance_separation_parse_and_format(self):
+        cli_json = (
+            '{"response": "```json\\n'
+            '{\\"marketMood\\": \\"中立\\", \\"summary\\": \\"- 光通信は追い風、ボラ大株は警戒\\", '
+            '\\"positiveThemesOrStocks\\": [\\"AVGO\\", \\"光通信\\"], '
+            '\\"cautionOrAvoidStocks\\": [\\"GENDA (下方修正・値動き激)\\", \\"楽天銀行 (訴訟警戒)\\"], '
+            '\\"neutralMentions\\": [\\"日経平均\\"], '
+            '\\"keyDrivers\\": [\\"AI投資継続\\"], \\"risks\\": [\\"金利上昇\\"]}'
+            '\\n```"}'
+        )
+        parsed = yls.parse_summary_output(cli_json)
+        self.assertEqual(parsed["positiveThemesOrStocks"], ["AVGO", "光通信"])
+        self.assertEqual(
+            parsed["cautionOrAvoidStocks"],
+            ["GENDA (下方修正・値動き激)", "楽天銀行 (訴訟警戒)"],
+        )
+        self.assertEqual(parsed["neutralMentions"], ["日経平均"])
+        self.assertIn("AVGO", parsed["mentionedSymbols"])
+
+        now = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)
+        doc = FakeDocSnap(
+            "v1",
+            {
+                "videoId": "v1",
+                "channelName": "後田泰孝のマーケット解説",
+                "title": "12/16 朝会",
+                "published": "2026-12-16T01:00:00+00:00",
+                "summary": parsed["summary"],
+                "positiveThemesOrStocks": parsed["positiveThemesOrStocks"],
+                "cautionOrAvoidStocks": parsed["cautionOrAvoidStocks"],
+                "neutralMentions": parsed["neutralMentions"],
+            },
+        )
+        db = FakeDB({yc.COLLECTION_CHANNEL_BRIEFS: [doc]})
+        out = yc.load_recent_channel_briefs(
+            db, max_age_hours=168, max_items=6, max_chars=2800, now_utc=now, rss_fallback=False
+        )
+        self.assertIn("✅ 前向き評価・追い風: AVGO / 光通信", out)
+        self.assertIn(
+            "⚠️ 非推奨・ボラ大・警戒（Watch除外）: GENDA (下方修正・値動き激) / 楽天銀行 (訴訟警戒)",
+            out,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

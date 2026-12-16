@@ -441,6 +441,27 @@ class StockPipelineTest(unittest.TestCase):
         self.assertEqual(cands[0]["targetPrice"], "$240〜$260 (+30% / 2〜3年)")
         self.assertIn("ARR年率+25%", cands[0]["growthScenario"])
 
+    def test_sell_verdict_preserved_when_fundamental_gate_blocked(self):
+        payload = """```json
+        {
+          "actions": [{
+            "symbol": "XYZ",
+            "status": "HOLDING",
+            "verdict": "SELL",
+            "score": 42,
+            "scoreBreakdown": {"price": 18, "timing": 8, "technical": 6, "event": 6, "fundamental": 4},
+            "oneLiner": "総合42点｜ガイダンス大幅下方修正で前提崩壊、撤退売り推奨"
+          }]
+        }
+        ```"""
+        actions, _ = parse_action_payload(payload)
+        self.assertEqual(len(actions), 1)
+        a = actions[0]
+        self.assertEqual(a["verdict"], "SELL")
+        self.assertTrue(a["gateBlocked"])
+        self.assertEqual(a["score"], 42)
+        self.assertTrue(any("前提崩壊" in r for r in a["gateReasons"]))
+
 
 if __name__ == "__main__":
     unittest.main()

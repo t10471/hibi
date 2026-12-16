@@ -37,7 +37,10 @@ Gemini Web は **Gem → スキル（`https://gemini.google.com/customize/skills
 - 現在の分割購入ステップ（`steps`：購入済 `isDone: true` と未購入の区別）
 
 ### Step 4. 最新スキルで新規セッションを作成し、URL を `hibi` に反映
-1. `https://gemini.google.com/app` で新規チャットを作成し、以下の引き継ぎプロンプトを送信して最新の `stock-risk-gatekeeper` スキルで初回判定を実行させる：
+1. `https://gemini.google.com/app` で新規チャットを作成する際、**必ず以下2点を設定する**（これを省くとスキルや最新株価検索が正しく動かない）：
+   - **モード選択**: **`4 Neon`（詳細な分析）** を選択（`4 Hydrogen` や `自動モード` は避ける）
+   - **スキル呼び出し**: プレーンテキストで名前を書くのではなく、入力欄で **`@` を入力して `@stock-risk-gatekeeper` をメンションチップとして選択**（または `https://gemini.google.com/customize/skills` の「今すぐ利用」から開始）
+2. 上記の `@stock-risk-gatekeeper` チップに続けて、以下の引き継ぎプロンプトを送信して初回判定を実行させる：
 
 ```markdown
 stock-risk-gatekeeper を使って、以下の投資シナリオを引き継ぎ、最新ルール（事前ゲート＋5軸100点＋Extreme Fear連れ安バイパス）で現在の買い時・買い増し判定を行ってください。

@@ -16,6 +16,7 @@ export type ActionVerdict =
   | 'ADD'
   | 'HOLD'
   | 'TRIM'
+  | 'SELL'
   | 'WATCH'
   | 'DROP'
   | 'GO'
@@ -97,10 +98,30 @@ export interface StockReport {
   verdicts?: StockReportVerdict[];
   newWatchCandidates?: NewWatchCandidate[];
   goCount?: number;
+  sellCount?: number;
+  trimCount?: number;
   scenarioCount?: number;
   model?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface StockChannelBrief {
+  id?: string;
+  videoId: string;
+  channelName?: string;
+  title: string;
+  url?: string;
+  published?: string;
+  updatedAt?: string;
+  sourceKind?: string;
+  transcriptChars?: number;
+  marketMood?: string;
+  summary?: string;
+  positiveThemesOrStocks?: string[];
+  cautionOrAvoidStocks?: string[];
+  neutralMentions?: string[];
+  mentionedSymbols?: string[];
 }
 
 // 筋トレメニュー・種目

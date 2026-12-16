@@ -188,9 +188,16 @@ def format_channel_briefs_for_prompt(
                 summary_md = summary_md[:777].rstrip() + "..."
             body_parts.append(summary_md)
 
-        symbols = [str(s).strip() for s in (item.get("mentionedSymbols") or []) if str(s).strip()]
-        if symbols:
-            body_parts.append("言及銘柄: " + ", ".join(symbols[:12]))
+        positives = [str(s).strip() for s in (item.get("positiveThemesOrStocks") or []) if str(s).strip()]
+        cautions = [str(s).strip() for s in (item.get("cautionOrAvoidStocks") or []) if str(s).strip()]
+        if positives:
+            body_parts.append("✅ 前向き評価・追い風: " + " / ".join(positives[:8]))
+        if cautions:
+            body_parts.append("⚠️ 非推奨・ボラ大・警戒（Watch除外）: " + " / ".join(cautions[:8]))
+        if not positives and not cautions:
+            symbols = [str(s).strip() for s in (item.get("mentionedSymbols") or []) if str(s).strip()]
+            if symbols:
+                body_parts.append("言及銘柄: " + ", ".join(symbols[:12]))
 
         if not summary_md:
             chapters = [str(c).strip() for c in (item.get("chapters") or []) if str(c).strip()]
@@ -222,6 +229,8 @@ def load_recent_channel_briefs(
     now_utc: dt.datetime | None = None,
     rss_fallback: bool = True,
     channels: list[dict[str, str]] | None = None,
+    max_items: int = MAX_INJECTED_CHANNEL_BRIEFS,
+    max_chars: int = MAX_INJECTED_CHANNEL_CHARS,
 ) -> str:
     """Load recent summarized YouTube briefs from Firestore, falling back to free RSS metadata."""
     ref_now = now_utc or dt.datetime.now(dt.timezone.utc)
@@ -263,4 +272,8 @@ def load_recent_channel_briefs(
 
     if not collected:
         return ""
-    return format_channel_briefs_for_prompt(list(collected.values()))
+    return format_channel_briefs_for_prompt(
+        list(collected.values()),
+        max_items=max_items,
+        max_chars=max_chars,
+    )

@@ -130,10 +130,11 @@ def run_daily(
         if knowledge_text
         else ""
     )
-    channel_briefs = load_recent_channel_briefs(db, max_age_hours=48)
+    channel_briefs = load_recent_channel_briefs(db, max_age_hours=72)
     channel_section = (
-        "## 参考YouTubeチャンネルの最新解説（後田泰孝のマーケット解説）\n"
-        "※以下は相場の見方・注目材料・リスクの「参考ヒント」です。盲信せず、上記の投資原則および Web 検索による最新株価・決算・一次情報と必ず照合して判定してください。\n"
+        "## 参考YouTubeチャンネルの最新解説（後田泰孝のマーケット解説・積極照合対象）\n"
+        "※以下の要約に含まれる『✅ 前向き評価・追い風』『⚠️ 非推奨・ボラ大・警戒（Watch除外）』を保有・Watch銘柄と必ず照合し、一次情報（決算・株価・ニュース）で裏取りできたセクター追い風・逆風は `fundamental` / `event` の加点・減点（±1〜3点目安）および `oneLiner` に反映してください。\n"
+        "※『⚠️ 非推奨・ボラ大・警戒』に挙げられた銘柄・テーマは買い推奨の根拠にせず、未保有Watchなら `DROP`、保有中なら前提毀損の有無を厳格に再点検してください。\n"
         f"{channel_briefs}\n\n"
         if channel_briefs
         else ""
@@ -145,18 +146,22 @@ def run_daily(
     action_prompt = (
         f"本日の基準日時: {ts_label}\n\n"
         "Web検索で最新の市場環境（日米指数・長期金利・ドル円・直近重要イベント）と各登録銘柄の最新株価・材料を確認し、"
-        "「保有中の買い増し/撤退判断」と「Watch銘柄の買い時/継続/削除提案」を判定してください。\n"
-        "※本ジョブではセクターローテーション分析や新規候補の発掘は不要です（週次レポートで実施します）。\n\n"
+        "「保有中の買い増し/利確/撤退売り判断」と「Watch銘柄の買い時/継続/除外提案」を判定してください。\n"
+        "※本ジョブでは新規候補の発掘は不要です（週次レポートで実施します）。\n\n"
         f"{knowledge_section}"
         f"{channel_section}"
-        f"## 1. 💼 保有中銘柄（すでに購入済み → 買い増し ADD / 保有継続 HOLD / 縮小撤退 TRIM を判定）\n{holdings_section}\n\n"
-        f"## 2. 👀 注目中（WATCH）銘柄（未保有 → 購入開始 BUY / 監視継続 WATCH / 削除提案 DROP を判定）\n{watch_section}\n\n"
+        f"## 1. 💼 保有中銘柄（すでに購入済み → 買い増し ADD / 保有継続 HOLD / 一部利確・縮小 TRIM / 撤退売り推奨 SELL を判定）\n{holdings_section}\n\n"
+        f"## 2. 👀 注目中（WATCH）銘柄（未保有 → 購入開始 BUY / 監視継続 WATCH / 除外提案 DROP を判定）\n{watch_section}\n\n"
         "## 出力ルール\n"
         "- 0) 冒頭に『本日の地合いサマリー（日米指数・金利・為替・直近イベント）』を3〜5行で簡潔にまとめてください（参考YouTubeチャンネル情報がある場合は、裏取りできた論点や注意点を1行添えてください）。\n"
-        "- 1) 保有中銘柄ごとに最新株価・前提条件を確認し、`ADD`（買い増し好機）/ `HOLD`（静観維持）/ `TRIM`（一部利確・撤退警戒）を判定してください。すでに保有中の銘柄を「未購入」と誤認しないでください。\n"
-        "- 2) 注目中（WATCH）銘柄ごとに `BUY`（初回買い好機）/ `WATCH`（監視継続）/ `DROP`（削除提案）を判定してください。※削除の最終決定・実行は人間が行うため、前提崩壊が見られる場合のみ根拠を添えて『削除提案 (`DROP`)』を出してください。\n"
+        "- 1) 保有中銘柄ごとに最新株価・前提条件を確認し、次の4段階で判定してください。すでに保有中の銘柄を「未購入」と誤認しないでください：\n"
+        "  - `ADD`: 買い増し好機（ゲート通過またはFearバイパス成立、かつ60点以上）\n"
+        "  - `HOLD`: 投資前提は維持されており静観保有\n"
+        "  - `TRIM`: 目標株価到達・過熱による一部利確、または軽微な逆風によるポジション縮小検討\n"
+        "  - `SELL`: **🚨 撤退売り推奨**（ガイダンス下方修正・業績悪化によるシナリオ想定外・投資前提崩壊 `fundamental <= 10`、構造的なセクター逆風転換、または設定した撤退ライン割れなど、保有継続の根拠が崩れた場合。単なる地合い連れ安では `SELL` にしないこと）\n"
+        "- 2) 注目中（WATCH）銘柄ごとに `BUY`（初回買い好機）/ `WATCH`（監視継続）/ `DROP`（除外提案）を判定してください。※除外の最終実行は人間が行うため、**①投資前提の崩壊** または **②未保有のままセクターローテーションによる構造的逆風入り（YouTube解説の警戒テーマ＋一次データ裏取り）** が見られる場合に根拠を添えて『除外提案 (`DROP`)』を出してください。\n"
         "- 3) **事前ゲート判定 ＋ 5軸定量採点（合計100点・隙間なし連続レンジ、1回目・2回目以降とも同じ基準）**:\n"
-        "  - **【事前ゲート（即見送り条件）】**: ①`premise/fundamental <= 10`（ガイダンス下方修正・業績悪化で前提崩壊）、②`event <= 5`（3営業日以内に個別決算・大型ロックアップ解除・増資等）、③`technical <= 9`（直近安値更新中の急落直後で下げ止まり未確認）の **いずれか1つでも該当する場合は合計点にかかわらず無条件で見送り（`WATCH` / `HOLD`、前提崩壊時は `DROP` / `TRIM`）とし、合計点は上限59点に抑えること**。\n"
+        "  - **【事前ゲート（即見送り条件）】**: ①`premise/fundamental <= 10`（ガイダンス下方修正・業績悪化で前提崩壊）、②`event <= 5`（3営業日以内に個別決算・大型ロックアップ解除・増資等）、③`technical <= 9`（直近安値更新中の急落直後で下げ止まり未確認）の **いずれか1つでも該当する場合は合計点にかかわらず無条件で買い見送り（`WATCH` / `HOLD`、前提崩壊時は未保有 `DROP`・保有中 `SELL`）とし、合計点は上限59点に抑えること**。\n"
         "  - **【例外：Extreme Fear 連れ安バイパス（③チャートゲートのみ解除可）】**: 次の **4条件をすべて満たす場合のみ**、③`technical <= 9` のゲートNGを解除し、下げ止まり前でも逆張り買い（70点以上で本買いフル・60〜69点でお試し買い）を許可する（`fearBypass: true` と `fearBypassReason` を設定。①前提崩壊と②個別イベント直前は絶対にバイパス不可）：\n"
         "    1. 市場全体が **Extreme Fear（CNN Fear & Greed Index 25以下、または市場全体のリスクオフ急落）** である\n"
         "    2. **Fearの原因（マクロ金利・関税・指数売り・別セクター発ショック等）が明確に特定でき、対象企業のビジネスモデル・業績見通しに悪影響がない（非連動の連れ安）**\n"
@@ -181,7 +186,7 @@ def run_daily(
         '    {\n'
         '      "symbol": "ティッカー",\n'
         '      "status": "HOLDING または WATCH",\n'
-        '      "verdict": "ADD または HOLD または TRIM または BUY または WATCH または DROP",\n'
+        '      "verdict": "ADD または HOLD または TRIM または SELL または BUY または WATCH または DROP",\n'
         '      "currentPrice": "$295.16 (+7.35%) や 2,873円 (+1.7%)",\n'
         '      "score": 68,\n'
         '      "scoreBreakdown": {"price": 22, "timing": 11, "technical": 12, "event": 8, "fundamental": 15},\n'
@@ -230,6 +235,8 @@ def run_daily(
     ]
 
     go_count = sum(1 for v in verdicts if v["verdict"] in {"BUY", "ADD", "GO"})
+    sell_count = sum(1 for v in verdicts if v["verdict"] in {"SELL", "ABORT"})
+    trim_count = sum(1 for v in verdicts if v["verdict"] == "TRIM")
     db.collection("stock_reports").document(f"action_{date_str}").set(
         {
             "id": f"action_{date_str}",
@@ -240,6 +247,8 @@ def run_daily(
             "verdicts": report_verdicts,
             "newWatchCandidates": extra_candidates,
             "goCount": go_count,
+            "sellCount": sell_count,
+            "trimCount": trim_count,
             "scenarioCount": active_count,
             "model": action_meta.get("modelVersion", ""),
             "createdAt": utc_now,
@@ -323,9 +332,9 @@ def run_daily(
     print(
         f"[OK] Saved daily action report (doc=action_{date_str}, checked={active_count}, "
         f"verdicts={len(verdicts)}, matched={matched_count}, steps_updated={steps_updated_count}, "
-        f"extra_candidates={len(extra_candidates)})."
+        f"go={go_count}, sell={sell_count}, trim={trim_count}, extra_candidates={len(extra_candidates)})."
     )
-    send_go_alert_push(db, go_count)
+    send_go_alert_push(db, go_count, sell_count=sell_count, trim_count=trim_count)
 
 
 def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT_USD_TO_JPY) -> None:
@@ -340,7 +349,7 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
     existing_list_text = ", ".join(existing_symbols) if existing_symbols else "なし"
     knowledge_text, existing_knowledge_titles = load_active_knowledge(db)
     recent_history = load_recent_reports_summary(db, base_date=now.date())
-    channel_briefs = load_recent_channel_briefs(db, max_age_hours=72)
+    channel_briefs = load_recent_channel_briefs(db, max_age_hours=168, max_items=6, max_chars=2800)
 
     knowledge_section = (
         f"## 投資原則・蓄積ナレッジ（必ず踏まえること / 重複タイトルは除外）\n{knowledge_text}\n\n"
@@ -348,8 +357,9 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         else ""
     )
     channel_section = (
-        "## 参考YouTubeチャンネルの解説（後田泰孝のマーケット解説）\n"
-        "※注目テーマ・市場認識の参考情報です。必ず一次データ・業績バリュエーションで裏取りして選定してください。\n"
+        "## 参考YouTubeチャンネルの解説（後田泰孝のマーケット解説・直近7日間）\n"
+        "※以下の『✅ 前向き評価・追い風』に挙げられた銘柄・テーマは、一次データ（決算・業績・バリュエーション）で裏取りし、既存保有とテーマ重複しない＆過熱していない限り、**新規Watch候補（3銘柄のうち1〜2枠）の最優先シード**として積極採用してください（採用時は要約内に『後田氏解説テーマと整合』等と明記）。\n"
+        "※反対に『⚠️ 非推奨・ボラ大・警戒（Watch除外）』に挙げられた銘柄・テーマ（値動きが激しく非推奨、下方修正・訴訟リスク等）は**新規Watch候補から厳格に除外**してください。\n"
         f"{channel_briefs}\n\n"
         if channel_briefs
         else ""
@@ -379,7 +389,9 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         "1. **マクロ環境と中長期セクター動向**: 金利・為替・業績モメンタムを踏まえた追い風セクター（2〜3業種）と逆風セクター\n"
         "2. **過去提案の振り返り（該当履歴がある場合）**: 過去1〜4週間の Watch 候補や判定がその後どう推移したかを現在値で確認し、学びや反省を簡潔に整理してください。\n"
         "3. **中長期の次期 Watch 候補（2〜3銘柄）**:\n"
-        "   - 既存登録銘柄と重複しないクオリティ/成長銘柄を選び、現在株価・業績モメンタム・バリュエーション・なぜ中長期で追い風セクターに合致するかを明記してください。\n"
+        "   - **【厳守①：既存ポートフォリオとの競合・テーマ重複を排除】**: 既存登録銘柄のティッカーだけでなく、**同業・直接競合・同一バリューチェーン／サブセクターの重複も原則除外**してください（例：すでにAI半導体・製造装置、DC電力/冷却、サイバーセキュリティ、GLP-1/医療ロボ、国内銀行・損保などを複数保有・Watchしている場合は、同じ軸の焼き直し＝AMAT・メガバンク・Eli Lilly等を出さず、ポートフォリオに**新しい成長軸**を加える銘柄を選ぶこと）。\n"
+        "   - **【厳守②：出遅れ・織り込み済みの定番株は禁止】**: 利上げ終盤の今さらメガバンクや、すでにブームが十分織り込まれ巨大化した超大型コンセンサス銘柄（例: Eli Lilly 等）の後追いは NG。**これから業績モメンタムや構造変化が本格化する「次の波（初動〜中盤）」の優良成長株・中堅〜準大型の勝ち組**を発掘してください。\n"
+        "   - 現在株価・業績モメンタム・バリュエーションに加え、`reason` には **「なぜ既存銘柄と競合しない新軸か」** と **「なぜ今がまだ遅くない（これから織り込まれる）か」** を必ず明記してください。\n"
         "※Markdownテーブルを書く場合は行間に空行を入れないでください。\n\n"
         "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください（`newWatchCandidates` には必ず2〜3銘柄と `notifyDate` 付き分割 `steps` を必須出力。`learnedKnowledge` は過去の振り返りから一般化できる新しい教訓がある場合のみ 0〜2件出力してください）：\n"
         "```json\n"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { NewWatchCandidate, StockReport } from '../types';
+import { NewWatchCandidate, StockChannelBrief, StockReport } from '../types';
 import { MarkdownView } from '../components/MarkdownView';
 import { ScoreBreakdownBar } from '../components/ScoreBreakdownBar';
 import { ScoringLogicPanel } from '../components/ScoringLogicPanel';
@@ -44,6 +44,8 @@ interface StockReportsPageProps {
 
 export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockReportsPageProps) {
   const [reports, setReports] = useState<StockReport[]>([]);
+  const [channelBriefs, setChannelBriefs] = useState<StockChannelBrief[]>([]);
+  const [showChannelBriefs, setShowChannelBriefs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<ReportFilter>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -226,6 +228,8 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
             verdicts: Array.isArray(data.verdicts) ? data.verdicts : [],
             newWatchCandidates: Array.isArray(data.newWatchCandidates) ? data.newWatchCandidates : [],
             goCount: typeof data.goCount === 'number' ? data.goCount : undefined,
+            sellCount: typeof data.sellCount === 'number' ? data.sellCount : undefined,
+            trimCount: typeof data.trimCount === 'number' ? data.trimCount : undefined,
             scenarioCount: typeof data.scenarioCount === 'number' ? data.scenarioCount : undefined,
             model: data.model ? String(data.model) : undefined,
             createdAt: data.createdAt ? String(data.createdAt) : '',
@@ -249,6 +253,50 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
       }
     );
     return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const unsubBriefs = onSnapshot(
+      collection(db, 'stock_channel_briefs'),
+      (snapshot) => {
+        const list: StockChannelBrief[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            videoId: String(data.videoId || d.id),
+            channelName: data.channelName ? String(data.channelName) : undefined,
+            title: String(data.title || d.id),
+            url: data.url ? String(data.url) : undefined,
+            published: data.published ? String(data.published) : '',
+            updatedAt: data.updatedAt ? String(data.updatedAt) : '',
+            sourceKind: data.sourceKind ? String(data.sourceKind) : undefined,
+            transcriptChars: typeof data.transcriptChars === 'number' ? data.transcriptChars : 0,
+            marketMood: data.marketMood ? String(data.marketMood) : undefined,
+            summary: data.summary ? String(data.summary) : '',
+            positiveThemesOrStocks: Array.isArray(data.positiveThemesOrStocks)
+              ? data.positiveThemesOrStocks.map(String)
+              : [],
+            cautionOrAvoidStocks: Array.isArray(data.cautionOrAvoidStocks)
+              ? data.cautionOrAvoidStocks.map(String)
+              : [],
+            neutralMentions: Array.isArray(data.neutralMentions)
+              ? data.neutralMentions.map(String)
+              : [],
+            mentionedSymbols: Array.isArray(data.mentionedSymbols)
+              ? data.mentionedSymbols.map(String)
+              : [],
+          };
+        });
+        list.sort((a, b) =>
+          (b.published || b.updatedAt || '').localeCompare(a.published || a.updatedAt || '')
+        );
+        setChannelBriefs(list.slice(0, 5));
+      },
+      (err) => {
+        console.error('Failed to load stock channel briefs:', err);
+      }
+    );
+    return () => unsubBriefs();
   }, []);
 
   const filtered = useMemo(() => {
@@ -380,6 +428,135 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
 
       {/* フィルタ */}
       <ScoringLogicPanel onOpenGuide={onOpenGuide} />
+
+      {channelBriefs.length > 0 && (
+        <div
+          style={{
+            marginBottom: 14,
+            background: 'white',
+            border: '1px solid #e2e8f0',
+            borderRadius: 10,
+            overflow: 'hidden',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowChannelBriefs((prev) => !prev)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 14px',
+              background: '#f8fafc',
+              border: 'none',
+              cursor: 'pointer',
+              textAlign: 'left',
+              fontSize: 13,
+              fontWeight: 'bold',
+              color: '#0f172a',
+            }}
+          >
+            <span>
+              📺 取り込み済みの後田さん動画要約（最新 {channelBriefs.length} 本）
+            </span>
+            <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>
+              {showChannelBriefs ? '▲ 閉じる' : '▼ 開く'}
+            </span>
+          </button>
+          {showChannelBriefs && (
+            <div style={{ padding: 12, display: 'grid', gap: 10, borderTop: '1px solid #e2e8f0' }}>
+              {channelBriefs.map((b) => {
+                const hasTranscript =
+                  (b.transcriptChars ?? 0) > 0 || b.sourceKind === 'local_transcript_gemini_cli';
+                const pubDate = (b.published || b.updatedAt || '').slice(0, 10);
+                return (
+                  <div
+                    key={b.id || b.videoId}
+                    style={{
+                      padding: 10,
+                      borderRadius: 8,
+                      border: '1px solid #e2e8f0',
+                      background: '#fcfcfd',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        marginBottom: 4,
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 'bold', color: '#0f172a' }}>
+                        {b.url ? (
+                          <a
+                            href={b.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: '#1d4ed8', textDecoration: 'none' }}
+                          >
+                            {b.title} ↗
+                          </a>
+                        ) : (
+                          b.title
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        {pubDate && (
+                          <span style={{ fontSize: 11, color: '#64748b' }}>{pubDate}</span>
+                        )}
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 'bold',
+                            padding: '2px 7px',
+                            borderRadius: 999,
+                            background: hasTranscript ? '#dcfce7' : '#fef3c7',
+                            color: hasTranscript ? '#166534' : '#92400e',
+                          }}
+                        >
+                          {hasTranscript
+                            ? `📝 フル字幕 (${(b.transcriptChars ?? 0).toLocaleString()}字)`
+                            : '⏳ タイトルのみ（字幕待ち）'}
+                        </span>
+                      </div>
+                    </div>
+                    {b.positiveThemesOrStocks && b.positiveThemesOrStocks.length > 0 && (
+                      <div style={{ fontSize: 12, color: '#166534', marginTop: 4 }}>
+                        <strong>✅ 前向き評価・追い風:</strong>{' '}
+                        {b.positiveThemesOrStocks.join(' / ')}
+                      </div>
+                    )}
+                    {b.cautionOrAvoidStocks && b.cautionOrAvoidStocks.length > 0 && (
+                      <div style={{ fontSize: 12, color: '#991b1b', marginTop: 3 }}>
+                        <strong>⚠️ 非推奨・ボラ大・警戒:</strong>{' '}
+                        {b.cautionOrAvoidStocks.join(' / ')}
+                      </div>
+                    )}
+                    {b.summary && (
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: '#334155',
+                          marginTop: 6,
+                          whiteSpace: 'pre-wrap',
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        {b.summary}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
         {[
@@ -798,10 +975,53 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                   </div>
                 )}
 
+                {/* AI Holding SELL alerts (scenario broken / exit recommended) */}
+                {(() => {
+                  const sellAlerts = (report.verdicts || []).filter((v) => v.verdict === 'SELL');
+                  if (sellAlerts.length === 0) return null;
+                  return (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        background: '#fef2f2',
+                        border: '2px solid #ef4444',
+                        borderRadius: 8,
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 'bold', color: '#991b1b', marginBottom: 8 }}>
+                        🚨 撤退売り推奨（SELL）— シナリオ想定外・前提崩壊アラート
+                      </div>
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {sellAlerts.map((s, idx) => (
+                          <div
+                            key={`${s.symbol}_sell_${idx}`}
+                            style={{
+                              background: 'white',
+                              padding: '8px 10px',
+                              borderRadius: 6,
+                              border: '1px solid #fca5a5',
+                            }}
+                          >
+                            <div style={{ fontSize: 13, fontWeight: 'bold', color: '#991b1b' }}>
+                              {s.symbol}
+                              {s.currentPrice ? ` (${s.currentPrice})` : ''}
+                            </div>
+                            <div style={{ fontSize: 12, color: '#334155', marginTop: 2 }}>{s.oneLiner}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* AI Watch deletion proposals (human decides) */}
                 {(() => {
                   const dropProposals = (report.verdicts || []).filter(
-                    (v) => v.verdict === 'DROP' && activeSymbols.has(v.symbol.toUpperCase())
+                    (v) =>
+                      v.verdict === 'DROP' &&
+                      activeSymbols.has(v.symbol.toUpperCase()) &&
+                      !holdingSymbols.has(v.symbol.toUpperCase())
                   );
                   if (dropProposals.length === 0) return null;
                   return (
@@ -815,7 +1035,7 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                       }}
                     >
                       <div style={{ fontSize: 12, fontWeight: 'bold', color: '#991b1b', marginBottom: 8 }}>
-                        🗑️ AI からの Watch 削除提案（最終判断は人間が行います）
+                        📦 AI からの Watch 除外提案（前提崩壊・セクター逆風 / 最終判断は人間が行います）
                       </div>
                       <div style={{ display: 'grid', gap: 8 }}>
                         {dropProposals.map((p, idx) => (

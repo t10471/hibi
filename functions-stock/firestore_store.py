@@ -254,9 +254,14 @@ def record_usage_to_firestore(db: Any, meta: dict[str, Any], usd_to_jpy: float =
     )
 
 
-def send_go_alert_push(db: Any, go_count: int) -> None:
-    """Send a discreet FCM push notification when 1 or more scenarios reach BUY/ADD/GO."""
-    if go_count <= 0:
+def send_go_alert_push(
+    db: Any,
+    go_count: int,
+    sell_count: int = 0,
+    trim_count: int = 0,
+) -> None:
+    """Send a discreet FCM push notification when BUY/ADD or SELL/TRIM alerts trigger."""
+    if go_count <= 0 and sell_count <= 0 and trim_count <= 0:
         return
     from firebase_admin import messaging
 
@@ -265,12 +270,20 @@ def send_go_alert_push(db: Any, go_count: int) -> None:
         print("[INFO] No FCM tokens registered; skipping push alert.")
         return
 
+    parts: list[str] = []
+    if sell_count > 0:
+        parts.append(f"🚨 撤退売り推奨 {sell_count}件")
+    if trim_count > 0:
+        parts.append(f"💰 利確・縮小 {trim_count}件")
+    if go_count > 0:
+        parts.append(f"🚀 買い好機 {go_count}件")
+
+    title = "📈 株アクション通知: " + " / ".join(parts)
+    body = "本日のAI診断で売買アクション対象の銘柄があります。Hibi の AIレポートを確認してください。"
+
     msg = messaging.MulticastMessage(
         tokens=tokens,
-        notification=messaging.Notification(
-            title=f"📈 株アクション通知: 買い・買い増しサイン ({go_count}件)",
-            body="本日の地合い連動チェックで BUY / ADD 判定の銘柄があります。Hibi の AIレポートを確認してください。",
-        ),
+        notification=messaging.Notification(title=title, body=body),
         android=messaging.AndroidConfig(
             priority="high",
             notification=messaging.AndroidNotification(channel_id="stock_reminders"),
@@ -278,7 +291,10 @@ def send_go_alert_push(db: Any, go_count: int) -> None:
         data={"nav_tab": "stock"},
     )
     res = messaging.send_each_for_multicast(msg)
-    print(f"[INFO] Sent GO push alert (success={res.success_count}, failure={res.failure_count}).")
+    print(
+        f"[INFO] Sent stock push alert (go={go_count}, sell={sell_count}, trim={trim_count}, "
+        f"success={res.success_count}, failure={res.failure_count})."
+    )
 
 
 def load_active_scenarios(db: Any) -> dict[str, Any]:

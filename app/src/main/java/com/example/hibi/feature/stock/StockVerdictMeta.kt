@@ -34,16 +34,30 @@ fun verdictUiMeta(verdict: String): VerdictUiMeta {
             fgColor = Color(0xFF0369A1),
             borderColor = Color(0xFF7DD3FC),
         )
-        "TRIM", "ABORT" -> VerdictUiMeta(
-            badgeLabel = "⛔ 買いNG・警戒 ($code)",
-            actionHeadline = "⛔ AI判断: 新規買い禁止・縮小/撤退警戒 ($code)",
+        "SELL" -> VerdictUiMeta(
+            badgeLabel = "🚨 撤退売り推奨 (SELL)",
+            actionHeadline = "🚨 AI判断: シナリオ想定外・前提崩壊のため撤退売り推奨 (SELL)",
+            bgColor = Color(0xFFFEE2E2),
+            fgColor = Color(0xFF991B1B),
+            borderColor = Color(0xFFEF4444),
+        )
+        "TRIM" -> VerdictUiMeta(
+            badgeLabel = "💰 一部利確・縮小 (TRIM)",
+            actionHeadline = "💰 AI判断: 利確またはポジション縮小を検討 (TRIM)",
+            bgColor = Color(0xFFFFEDD5),
+            fgColor = Color(0xFF9A3412),
+            borderColor = Color(0xFFFDBA74),
+        )
+        "ABORT" -> VerdictUiMeta(
+            badgeLabel = "⛔ 買いNG・警戒 (ABORT)",
+            actionHeadline = "⛔ AI判断: 新規買い禁止・撤退警戒 (ABORT)",
             bgColor = Color(0xFFFEE2E2),
             fgColor = Color(0xFF991B1B),
             borderColor = Color(0xFFFCA5A5),
         )
         "DROP" -> VerdictUiMeta(
-            badgeLabel = "🗑️ 削除提案 (DROP)",
-            actionHeadline = "🗑️ AI判断: 買わない・監視除外を検討 (DROP)",
+            badgeLabel = "📦 Watch除外提案 (DROP)",
+            actionHeadline = "📦 AI判断: 買わない・Watch除外を検討 (DROP)",
             bgColor = Color(0xFFFEE2E2),
             fgColor = Color(0xFF991B1B),
             borderColor = Color(0xFFFCA5A5),

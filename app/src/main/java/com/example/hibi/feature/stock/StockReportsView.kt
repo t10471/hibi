@@ -487,9 +487,64 @@ private fun StockReportCard(
                 }
             }
 
+            val sellAlerts = remember(report.verdicts) {
+                report.verdicts.filter { it.verdict.equals("SELL", ignoreCase = true) }
+            }
+            if (sellAlerts.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFFEF2F2),
+                    border = BorderStroke(2.dp, Color(0xFFEF4444)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "🚨 撤退売り推奨（SELL）— シナリオ想定外・前提崩壊アラート",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF991B1B),
+                        )
+                        sellAlerts.forEach { s ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = if (s.currentPrice.isNotBlank()) "${s.symbol} (${s.currentPrice})" else s.symbol,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF991B1B),
+                                    )
+                                    if (s.oneLiner.isNotBlank()) {
+                                        Text(
+                                            text = s.oneLiner,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             val dropProposals = remember(report.verdicts, activeSymbols) {
                 report.verdicts.filter {
-                    it.verdict.equals("DROP", ignoreCase = true) && activeSymbols.contains(it.symbol.uppercase())
+                    it.verdict.equals("DROP", ignoreCase = true) &&
+                        !it.status.equals("HOLDING", ignoreCase = true) &&
+                        activeSymbols.contains(it.symbol.uppercase())
                 }
             }
             if (dropProposals.isNotEmpty()) {
@@ -506,7 +561,7 @@ private fun StockReportCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "🗑️ AI Watch 削除提案（最終判断は人間）",
+                            text = "📦 AI Watch 除外提案（前提崩壊・セクター逆風 / 最終判断は人間）",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF991B1B),

@@ -229,11 +229,14 @@ export function verdictBadgeMeta(verdict: ActionVerdict | string): {
       return { label: `🚀 購入好機 (${verdict.toUpperCase()})`, bg: '#dcfce7', color: '#166534', border: '#86efac' };
     case 'HOLD':
       return { label: '💼 保有継続 (HOLD)', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' };
+    case 'SELL':
+      return { label: '🚨 撤退売り推奨 (SELL)', bg: '#fee2e2', color: '#991b1b', border: '#ef4444' };
     case 'TRIM':
+      return { label: '💰 一部利確・縮小検討 (TRIM)', bg: '#ffedd5', color: '#9a3412', border: '#fdba74' };
     case 'ABORT':
-      return { label: `⛔ 買いNG・縮小/撤退警戒 (${verdict.toUpperCase()})`, bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' };
+      return { label: '⛔ 買いNG・撤退警戒 (ABORT)', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' };
     case 'DROP':
-      return { label: '🗑️ 候補削除検討 (DROP)', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' };
+      return { label: '📦 Watch除外提案 (DROP)', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' };
     default:
       return { label: `✋ 様子見・まだ買わない (${verdict.toUpperCase()})`, bg: '#fef3c7', color: '#92400e', border: '#fde68a' };
   }

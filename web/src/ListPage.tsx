@@ -216,7 +216,10 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                 key={sc.id}
                 style={{
                   background: 'white',
-                  border: `1px solid ${st === 'HOLDING' ? '#bbf7d0' : '#e5e7eb'}`,
+                  border:
+                    sc.latestVerdict === 'SELL'
+                      ? '2px solid #ef4444'
+                      : `1px solid ${st === 'HOLDING' ? '#bbf7d0' : '#e5e7eb'}`,
                   borderRadius: 10,
                   padding: 20,
                   boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
