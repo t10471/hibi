@@ -43,6 +43,7 @@ from youtube_channel import (  # noqa: E402
 )
 
 DEFAULT_SERVICE_ACCOUNT_PATH = Path.home() / ".config" / "hibi" / "firebase-service-account.json"
+DEFAULT_YOUTUBE_CLI_MODEL = "gemini-4-neon"
 DEFAULT_MAX_TRANSCRIPT_CHARS = 24000
 DEFAULT_MAX_AGE_HOURS = 48
 
@@ -675,7 +676,11 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Do not read/write Firestore or send push")
     parser.add_argument("--skip-llm", action="store_true", help="Skip Gemini CLI call (caption extraction test)")
     parser.add_argument("--no-push", action="store_true", help="Do not send FCM notification on new videos")
-    parser.add_argument("--model", default=os.environ.get("GEMINI_CLI_MODEL", ""), help="Optional Gemini CLI model override")
+    parser.add_argument(
+        "--model",
+        default=os.environ.get("GEMINI_CLI_MODEL", DEFAULT_YOUTUBE_CLI_MODEL),
+        help="Gemini CLI model override (default: gemini-4-neon)",
+    )
     args = parser.parse_args()
 
     return sync_channels(
