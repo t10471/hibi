@@ -887,12 +887,16 @@ private fun AutomationControlCard(
             containerColor = if (settings.enabled && !isOverBudget) {
                 Color(0xFFF0FDF4)
             } else {
-                Color(0xFFFEF2F2)
+                if (!settings.enabled) Color(0xFFEFF6FF) else Color(0xFFFEF2F2)
             },
         ),
         border = BorderStroke(
             1.dp,
-            if (settings.enabled && !isOverBudget) Color(0xFFBBF7D0) else Color(0xFFFECACA),
+            when {
+                !settings.enabled -> Color(0xFFBFDBFE)
+                !isOverBudget -> Color(0xFFBBF7D0)
+                else -> Color(0xFFFECACA)
+            },
         ),
     ) {
         Column(
@@ -907,15 +911,19 @@ private fun AutomationControlCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (!settings.enabled) {
-                            "⏸️ 自動分析：停止中"
+                            "💻 ローカル運用中（Cloud停止）"
                         } else if (isOverBudget) {
-                            "🛑 自動分析：月額上限により停止中"
+                            "🛑 Cloud自動分析：月額上限により停止中"
                         } else {
-                            "🤖 自動分析：稼働中"
+                            "☁️ Cloud自動分析：稼働中"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (settings.enabled && !isOverBudget) Color(0xFF166534) else Color(0xFF991B1B),
+                        color = when {
+                            !settings.enabled -> Color(0xFF1E40AF)
+                            !isOverBudget -> Color(0xFF166534)
+                            else -> Color(0xFF991B1B)
+                        },
                     )
                     Text(
                         text = "平日08:17 判定 / 毎週月曜08:43 セクター＆候補",
@@ -935,7 +943,7 @@ private fun AutomationControlCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "今月 (${usage.month}) 推計: ${GeminiUsageTracker.formatCostJpy(usage.estimatedCostUsd, usage.usdToJpyRate)} (${GeminiUsageTracker.formatCostUsd(usage.estimatedCostUsd)})",
+                        text = "今月 (${usage.month}) Cloud API: ${GeminiUsageTracker.formatCostJpy(usage.estimatedCostUsd, usage.usdToJpyRate)} (${GeminiUsageTracker.formatCostUsd(usage.estimatedCostUsd)})",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )

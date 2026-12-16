@@ -327,23 +327,24 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
           <span>🤖</span> AI 自動定期分析レポート
         </h2>
         <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-          Cloud Functions（平日朝 08:17 JST: 保有・Watch判定 / 毎週月曜 08:43 JST: セクター＆新規Watch候補）で自動生成
+          ローカル Mac（gemini-4-neon）または Cloud Functions（平日朝 08:17 JST: 保有・Watch判定 / 毎週月曜 08:43 JST: セクター＆新規Watch候補）で自動生成
         </p>
       </div>
 
-      {/* 即停止スイッチ・月額予算コントロール */}
+      {/* 運用モード（ローカル / Cloud）・月額予算コントロール */}
       {(() => {
         const fxRate = currentUsage.usdToJpyRate || USD_TO_JPY;
         const currentJpy = Math.round(currentUsage.estimatedCostUsd * fxRate);
         const isOverBudget = monthlyBudgetJpy > 0 && currentJpy >= monthlyBudgetJpy;
         const active = automationEnabled && !isOverBudget;
+        const isLocalMode = !automationEnabled;
         const pct = monthlyBudgetJpy > 0 ? Math.min(100, (currentJpy / monthlyBudgetJpy) * 100) : 0;
 
         return (
           <div
             style={{
-              background: active ? '#f0fdf4' : '#fef2f2',
-              border: `1px solid ${active ? '#bbf7d0' : '#fecaca'}`,
+              background: isLocalMode ? '#eff6ff' : active ? '#f0fdf4' : '#fef2f2',
+              border: `1px solid ${isLocalMode ? '#bfdbfe' : active ? '#bbf7d0' : '#fecaca'}`,
               borderRadius: 12,
               padding: '14px 16px',
               marginBottom: 16,
@@ -351,15 +352,21 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 'bold', color: active ? '#166534' : '#991b1b' }}>
-                  {!automationEnabled
-                    ? '⏸️ 自動分析：停止中（手動スイッチOFF）'
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 'bold',
+                    color: isLocalMode ? '#1e40af' : active ? '#166534' : '#991b1b',
+                  }}
+                >
+                  {isLocalMode
+                    ? '💻 ローカル運用中（Cloud自動分析は停止）'
                     : isOverBudget
-                    ? '🛑 自動分析：月額上限到達のため停止中'
-                    : '🤖 自動分析：稼働中'}
+                    ? '🛑 Cloud自動分析：月額上限到達のため停止中'
+                    : '☁️ Cloud自動分析：稼働中'}
                 </div>
                 <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                  今月 ({currentUsage.month}) 推計: <strong>{formatCostJpy(currentUsage.estimatedCostUsd, fxRate)}</strong> ({formatCostUsd(currentUsage.estimatedCostUsd)})
+                  今月 ({currentUsage.month}) Cloud API 推計: <strong>{formatCostJpy(currentUsage.estimatedCostUsd, fxRate)}</strong> ({formatCostUsd(currentUsage.estimatedCostUsd)})
                   {monthlyBudgetJpy > 0 ? ` / 上限 ¥${monthlyBudgetJpy.toLocaleString()}` : ' / 上限なし'}
                   {currentUsage.batchRequests ? `（うちバッチ: ${formatCostJpy(currentUsage.batchCostUsd || 0, fxRate)}・${currentUsage.batchRequests}コール）` : ''}
                 </div>
@@ -367,7 +374,7 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
               <button
                 onClick={() => updateAutomationSettings({ enabled: !automationEnabled })}
                 style={{
-                  background: automationEnabled ? '#dc2626' : '#16a34a',
+                  background: automationEnabled ? '#dc2626' : '#2563eb',
                   color: 'white',
                   border: 'none',
                   borderRadius: 8,
@@ -377,7 +384,7 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                   cursor: 'pointer',
                 }}
               >
-                {automationEnabled ? '⏸️ 今すぐ停止する' : '▶️ 自動分析を再開'}
+                {automationEnabled ? '💻 ローカル運用へ切替（Cloud停止）' : '☁️ Cloud自動分析を再開'}
               </button>
             </div>
 
