@@ -465,8 +465,8 @@ export function StockKnowledgePage() {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: item.images.length === 1 ? '1fr' : 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: 12,
+                    gridTemplateColumns: '1fr',
+                    gap: 14,
                     marginBottom: item.content ? 14 : 0,
                   }}
                 >
@@ -475,11 +475,11 @@ export function StockKnowledgePage() {
                       key={idx}
                       onClick={() => setLightboxSrc(src)}
                       style={{
-                        borderRadius: 8,
+                        borderRadius: 10,
                         overflow: 'hidden',
                         border: '1px solid #e2e8f0',
                         cursor: 'zoom-in',
-                        background: '#0f172a',
+                        background: '#f8fafc',
                       }}
                       title="クリックで拡大表示"
                     >
@@ -488,8 +488,7 @@ export function StockKnowledgePage() {
                         alt={`${item.title} 図解${idx + 1}`}
                         style={{
                           width: '100%',
-                          maxHeight: 460,
-                          objectFit: 'contain',
+                          height: 'auto',
                           display: 'block',
                         }}
                       />
