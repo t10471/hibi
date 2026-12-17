@@ -473,32 +473,50 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
             </span>
           </button>
           {showChannelBriefs && (
-            <div style={{ padding: 12, display: 'grid', gap: 10, borderTop: '1px solid #e2e8f0' }}>
+            <div style={{ padding: 14, display: 'grid', gap: 14, borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>
               {channelBriefs.map((b) => {
                 const hasTranscript =
                   (b.transcriptChars ?? 0) > 0 || b.sourceKind === 'local_transcript_gemini_cli';
                 const pubDate = (b.published || b.updatedAt || '').slice(0, 10);
+                const splitItem = (raw: string): { head: string; body: string } => {
+                  const cleaned = raw.replace(/^[-・•\s]+/, '').trim();
+                  const idx = cleaned.search(/[：:]/);
+                  if (idx > 0 && idx < 42) {
+                    return {
+                      head: cleaned.slice(0, idx).trim(),
+                      body: cleaned.slice(idx + 1).trim(),
+                    };
+                  }
+                  return { head: cleaned, body: '' };
+                };
+                const summaryLines = (b.summary || '')
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter(Boolean);
                 return (
                   <div
                     key={b.id || b.videoId}
                     style={{
-                      padding: 10,
-                      borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      background: '#fcfcfd',
+                      padding: 14,
+                      borderRadius: 10,
+                      border: '1px solid #cbd5e1',
+                      background: 'white',
+                      display: 'grid',
+                      gap: 10,
                     }}
                   >
                     <div
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
-                        alignItems: 'center',
+                        alignItems: 'flex-start',
                         gap: 8,
                         flexWrap: 'wrap',
-                        marginBottom: 4,
+                        paddingBottom: 8,
+                        borderBottom: '1px solid #e2e8f0',
                       }}
                     >
-                      <div style={{ fontSize: 13, fontWeight: 'bold', color: '#0f172a' }}>
+                      <div style={{ fontSize: 14, fontWeight: 'bold', color: '#0f172a', lineHeight: 1.45, flex: '1 1 320px' }}>
                         {b.url ? (
                           <a
                             href={b.url}
@@ -514,13 +532,27 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                       </div>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                         {pubDate && (
-                          <span style={{ fontSize: 11, color: '#64748b' }}>{pubDate}</span>
+                          <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>{pubDate}</span>
+                        )}
+                        {b.marketMood && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: '#eff6ff',
+                              color: '#1e40af',
+                            }}
+                          >
+                            地合い: {b.marketMood}
+                          </span>
                         )}
                         <span
                           style={{
                             fontSize: 11,
                             fontWeight: 'bold',
-                            padding: '2px 7px',
+                            padding: '2px 8px',
                             borderRadius: 999,
                             background: hasTranscript ? '#dcfce7' : '#fef3c7',
                             color: hasTranscript ? '#166534' : '#92400e',
@@ -532,29 +564,87 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                         </span>
                       </div>
                     </div>
+
                     {b.positiveThemesOrStocks && b.positiveThemesOrStocks.length > 0 && (
-                      <div style={{ fontSize: 12, color: '#166534', marginTop: 4 }}>
-                        <strong>✅ 前向き評価・追い風:</strong>{' '}
-                        {b.positiveThemesOrStocks.join(' / ')}
-                      </div>
-                    )}
-                    {b.cautionOrAvoidStocks && b.cautionOrAvoidStocks.length > 0 && (
-                      <div style={{ fontSize: 12, color: '#991b1b', marginTop: 3 }}>
-                        <strong>⚠️ 非推奨・ボラ大・警戒:</strong>{' '}
-                        {b.cautionOrAvoidStocks.join(' / ')}
-                      </div>
-                    )}
-                    {b.summary && (
                       <div
                         style={{
-                          fontSize: 12,
-                          color: '#334155',
-                          marginTop: 6,
-                          whiteSpace: 'pre-wrap',
-                          lineHeight: 1.5,
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          borderRadius: 8,
+                          padding: '10px 12px',
                         }}
                       >
-                        {b.summary}
+                        <div style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', marginBottom: 6 }}>
+                          ✅ 前向き評価・追い風（{b.positiveThemesOrStocks.length}件）
+                        </div>
+                        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
+                          {b.positiveThemesOrStocks.map((item, idx) => {
+                            const { head, body } = splitItem(item);
+                            return (
+                              <li key={idx} style={{ fontSize: 12.5, lineHeight: 1.55, color: '#1e293b' }}>
+                                <strong style={{ color: '#14532d' }}>{head}</strong>
+                                {body ? <span>：{body}</span> : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {b.cautionOrAvoidStocks && b.cautionOrAvoidStocks.length > 0 && (
+                      <div
+                        style={{
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          borderRadius: 8,
+                          padding: '10px 12px',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 'bold', color: '#991b1b', marginBottom: 6 }}>
+                          ⚠️ 非推奨・ボラ大・警戒（{b.cautionOrAvoidStocks.length}件）
+                        </div>
+                        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
+                          {b.cautionOrAvoidStocks.map((item, idx) => {
+                            const { head, body } = splitItem(item);
+                            return (
+                              <li key={idx} style={{ fontSize: 12.5, lineHeight: 1.55, color: '#1e293b' }}>
+                                <strong style={{ color: '#991b1b' }}>{head}</strong>
+                                {body ? <span>：{body}</span> : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {summaryLines.length > 0 && (
+                      <div
+                        style={{
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 8,
+                          padding: '10px 12px',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
+                          📝 要点サマリー
+                        </div>
+                        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
+                          {summaryLines.map((line, idx) => {
+                            const { head, body } = splitItem(line);
+                            return (
+                              <li key={idx} style={{ fontSize: 12.5, lineHeight: 1.55, color: '#334155' }}>
+                                {body ? (
+                                  <>
+                                    <strong style={{ color: '#0f172a' }}>{head}</strong>：{body}
+                                  </>
+                                ) : (
+                                  head
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
                       </div>
                     )}
                   </div>
