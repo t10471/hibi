@@ -1,4 +1,4 @@
-import { PriceZone, ScoreBreakdown, SimpleGates } from '../types';
+import { PriceZone, ScoreBreakdown, SimpleGates, TechnicalSignal } from '../types';
 import { detectGateReasons, isFearBypassEffective, SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
 
 interface ScoreBreakdownBarProps {
@@ -8,6 +8,9 @@ interface ScoreBreakdownBarProps {
   priceZone?: PriceZone;
   priceDiffPct?: number;
   targetBuyUpper?: string;
+  technicalSignals?: TechnicalSignal[];
+  actionSuggestion?: string;
+  verdict?: string;
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
   gateBlocked?: boolean;
   gateReasons?: string[];
@@ -40,6 +43,47 @@ const PRICE_ZONE_META: Record<
   },
 };
 
+export function computeClientActionSuggestion(
+  verdict?: string,
+  gates?: SimpleGates,
+  priceZone?: PriceZone,
+  gateBlocked?: boolean,
+  gateReasons?: string[],
+  technicalSignals?: TechnicalSignal[],
+): string {
+  const v = (verdict || '').toUpperCase();
+  const sigs = technicalSignals || [];
+  const hasBull = sigs.some((s) => s.kind === 'BULL');
+  const hasBear = sigs.some((s) => s.kind === 'BEAR');
+  const hasNeutral = sigs.some((s) => s.kind === 'NEUTRAL');
+
+  if (gateBlocked || (gateReasons && gateReasons.length > 0)) {
+    if (gates?.premise === 'NG') return '🚨 前提崩壊：買わずに撤退／除外を検討';
+    return `🚫 ゲートNG見送り（${(gateReasons && gateReasons.length > 0 ? gateReasons : ['ゲートNG']).join('・')}）`;
+  }
+  if (v === 'TRIM') return '💰 目標到達・過熱：一部利確・縮小を検討';
+  if (v === 'SELL') return '🚨 撤退売り推奨';
+  if (v === 'DROP') return '🗑️ Watch除外を検討';
+
+  if (priceZone === 'IN_ZONE') {
+    if (hasBear && !hasBull) return '⚖️ 予定枠の半分(50%)で少額打診、または少し下に指値';
+    if (hasBull) return '🚀 予定枠フル(100%)で本買い好機（強気サインあり）';
+    if (hasNeutral) return '🎯 予定枠どおり(80〜100%)で仕込み好機（収縮・節目）';
+    return '🎯 予定枠どおり(80〜100%)で本買い';
+  }
+  if (priceZone === 'NEAR_ZONE') {
+    if (hasBear && !hasBull) return '✋ 警戒サインありのため見送り（買いたい金額まで待つ）';
+    if (hasBull) return '🌱 半分(50%)で今乗る＋残りは買いたい金額に指値';
+    return '📝 飛びつかず買いたい金額に指値して待つ';
+  }
+  if (priceZone === 'ABOVE_ZONE') {
+    if (hasBear) return '✋ 高値圏＋警戒サイン：買わない（保有中なら過熱注意）';
+    if (hasBull) return '✋ 買わない（高値追い禁止・保有継続の安心材料）';
+    return '✋ 買わない（買いたい金額まで押し目待ち）';
+  }
+  return '';
+}
+
 export function ScoreBreakdownBar({
   score,
   breakdown,
@@ -47,6 +91,9 @@ export function ScoreBreakdownBar({
   priceZone,
   priceDiffPct,
   targetBuyUpper,
+  technicalSignals,
+  actionSuggestion,
+  verdict,
   gateBlocked,
   gateReasons,
   fearBypass,
@@ -161,6 +208,55 @@ export function ScoreBreakdownBar({
             </button>
           )}
         </div>
+        {(() => {
+          const suggestion =
+            actionSuggestion ||
+            computeClientActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals);
+          if (!suggestion) return null;
+          const isBuyAction =
+            !isBlocked &&
+            (priceZone === 'IN_ZONE' || (priceZone === 'NEAR_ZONE' && !(technicalSignals || []).some((s) => s.kind === 'BEAR') && (technicalSignals || []).some((s) => s.kind === 'BULL')));
+          return (
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '4px 8px',
+                borderRadius: 6,
+                background: isBlocked ? '#fef2f2' : isBuyAction ? '#f0fdf4' : '#f8fafc',
+                color: isBlocked ? '#991b1b' : isBuyAction ? '#166534' : '#334155',
+                border: `1px solid ${isBlocked ? '#fecaca' : isBuyAction ? '#bbf7d0' : '#e2e8f0'}`,
+              }}
+            >
+              💡 アクション提案: {suggestion}
+            </div>
+          );
+        })()}
+        {technicalSignals && technicalSignals.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#64748b' }}>テクニカル:</span>
+            {technicalSignals.map((sig, i) => {
+              const isBull = sig.kind === 'BULL';
+              const isBear = sig.kind === 'BEAR';
+              return (
+                <span
+                  key={`${sig.name}_${i}`}
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    background: isBull ? '#ecfdf5' : isBear ? '#fef2f2' : '#eff6ff',
+                    color: isBull ? '#047857' : isBear ? '#b91c1c' : '#1d4ed8',
+                    border: `1px solid ${isBull ? '#a7f3d0' : isBear ? '#fecaca' : '#bfdbfe'}`,
+                  }}
+                >
+                  {isBull ? '📈' : isBear ? '⚠️' : '🔎'} {sig.name}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }

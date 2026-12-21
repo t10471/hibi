@@ -221,6 +221,61 @@ def evaluate_simple_gates_and_zone(
     }
 
 
+def compute_action_suggestion(
+    verdict: str,
+    gates: dict[str, str] | None,
+    price_zone: str | None,
+    gate_blocked: bool = False,
+    gate_reasons: list[str] | None = None,
+    technical_signals: list[dict[str, str]] | None = None,
+) -> str:
+    """Compute a concrete per-stock action suggestion from 3 gates + price zone + technical signals."""
+    v = (verdict or "").upper().strip()
+    sigs = technical_signals or []
+    has_bull = any(str(s.get("kind", "")).upper() == "BULL" for s in sigs)
+    has_bear = any(str(s.get("kind", "")).upper() == "BEAR" for s in sigs)
+    has_neutral = any(str(s.get("kind", "")).upper() == "NEUTRAL" for s in sigs)
+
+    if gate_blocked or (gate_reasons and len(gate_reasons) > 0):
+        if gates and gates.get("premise") == "NG":
+            return "🚨 前提崩壊：買わずに撤退／除外を検討"
+        reasons_s = "・".join(gate_reasons or ["ゲートNG"])
+        return f"🚫 ゲートNG見送り（{reasons_s}）"
+
+    if v == "TRIM":
+        return "💰 目標到達・過熱：一部利確・縮小を検討"
+    if v == "SELL":
+        return "🚨 撤退売り推奨"
+    if v == "DROP":
+        return "🗑️ Watch除外を検討"
+
+    zone = (price_zone or "").upper().strip()
+    if zone == "IN_ZONE":
+        if has_bear and not has_bull:
+            return "⚖️ 予定枠の半分(50%)で少額打診、または少し下に指値"
+        if has_bull:
+            return "🚀 予定枠フル(100%)で本買い好機（強気サインあり）"
+        if has_neutral:
+            return "🎯 予定枠どおり(80〜100%)で仕込み好機（収縮・節目）"
+        return "🎯 予定枠どおり(80〜100%)で本買い"
+
+    if zone == "NEAR_ZONE":
+        if has_bear and not has_bull:
+            return "✋ 警戒サインありのため見送り（買いたい金額まで待つ）"
+        if has_bull:
+            return "🌱 半分(50%)で今乗る＋残りは買いたい金額に指値"
+        return "📝 飛びつかず買いたい金額に指値して待つ"
+
+    if zone == "ABOVE_ZONE":
+        if has_bear:
+            return "✋ 高値圏＋警戒サイン：買わない（保有中なら過熱注意）"
+        if has_bull:
+            return "✋ 買わない（高値追い禁止・保有継続の安心材料）"
+        return "✋ 買わない（買いたい金額まで押し目待ち）"
+
+    return ""
+
+
 def evaluate_gate_and_tier(
     verdict: str,
     score: int | None,

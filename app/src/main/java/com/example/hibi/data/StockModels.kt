@@ -40,6 +40,13 @@ data class SimpleGates(
 )
 
 @Serializable
+data class TechnicalSignal(
+    val name: String = "",
+    val kind: String = "NEUTRAL",
+    val category: String = "",
+)
+
+@Serializable
 data class StockScenario(
     val id: String,
     val symbol: String,              // 例: "NFLX", "7203"
@@ -63,6 +70,8 @@ data class StockScenario(
     val latestPriceZone: String? = null,
     val latestPriceDiffPct: Double? = null,
     val latestTargetBuyUpper: String? = null,
+    val latestTechnicalSignals: List<TechnicalSignal> = emptyList(),
+    val latestActionSuggestion: String? = null,
     val latestScore: Int? = null,
     val latestScoreBreakdown: ScoreBreakdown? = null,
     val latestGateBlocked: Boolean = false,
@@ -128,6 +137,8 @@ data class StockReportVerdict(
     val priceZone: String? = null,
     val priceDiffPct: Double? = null,
     val targetBuyUpper: String? = null,
+    val technicalSignals: List<TechnicalSignal> = emptyList(),
+    val actionSuggestion: String? = null,
     val score: Int? = null,
     val scoreBreakdown: ScoreBreakdown? = null,
     val gateBlocked: Boolean = false,

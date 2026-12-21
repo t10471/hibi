@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hibi.data.ScoreBreakdown
 import com.example.hibi.data.SimpleGates
+import com.example.hibi.data.TechnicalSignal
 import com.example.hibi.data.detectGateReasons
 
 private data class ScoreAxisSpec(
@@ -145,6 +146,49 @@ internal fun ScoringLogicCard(
     }
 }
 
+internal fun computeActionSuggestion(
+    verdict: String?,
+    gates: SimpleGates?,
+    priceZone: String?,
+    gateBlocked: Boolean,
+    gateReasons: List<String>,
+    technicalSignals: List<TechnicalSignal>,
+): String {
+    val v = verdict?.uppercase().orEmpty()
+    val hasBull = technicalSignals.any { it.kind == "BULL" }
+    val hasBear = technicalSignals.any { it.kind == "BEAR" }
+    val hasNeutral = technicalSignals.any { it.kind == "NEUTRAL" }
+
+    if (gateBlocked || gateReasons.isNotEmpty()) {
+        if (gates?.premise == "NG") return "🚨 前提崩壊：買わずに撤退／除外を検討"
+        val r = gateReasons.ifEmpty { listOf("ゲートNG") }.joinToString("・")
+        return "🚫 ゲートNG見送り（$r）"
+    }
+    if (v == "TRIM") return "💰 目標到達・過熱：一部利確・縮小を検討"
+    if (v == "SELL") return "🚨 撤退売り推奨"
+    if (v == "DROP") return "🗑️ Watch除外を検討"
+
+    return when (priceZone?.uppercase()) {
+        "IN_ZONE" -> when {
+            hasBear && !hasBull -> "⚖️ 予定枠の半分(50%)で少額打診、または少し下に指値"
+            hasBull -> "🚀 予定枠フル(100%)で本買い好機（強気サインあり）"
+            hasNeutral -> "🎯 予定枠どおり(80〜100%)で仕込み好機（収縮・節目）"
+            else -> "🎯 予定枠どおり(80〜100%)で本買い"
+        }
+        "NEAR_ZONE" -> when {
+            hasBear && !hasBull -> "✋ 警戒サインありのため見送り（買いたい金額まで待つ）"
+            hasBull -> "🌱 半分(50%)で今乗る＋残りは買いたい金額に指値"
+            else -> "📝 飛びつかず買いたい金額に指値して待つ"
+        }
+        "ABOVE_ZONE" -> when {
+            hasBear -> "✋ 高値圏＋警戒サイン：買わない（保有中なら過熱注意）"
+            hasBull -> "✋ 買わない（高値追い禁止・保有継続の安心材料）"
+            else -> "✋ 買わない（買いたい金額まで押し目待ち）"
+        }
+        else -> ""
+    }
+}
+
 @Composable
 internal fun ScoreBreakdownView(
     score: Int?,
@@ -153,6 +197,9 @@ internal fun ScoreBreakdownView(
     priceZone: String? = null,
     priceDiffPct: Double? = null,
     targetBuyUpper: String? = null,
+    technicalSignals: List<TechnicalSignal> = emptyList(),
+    actionSuggestion: String? = null,
+    verdict: String? = null,
     gateBlocked: Boolean = false,
     gateReasons: List<String> = emptyList(),
     fearBypass: Boolean = false,
@@ -256,6 +303,96 @@ internal fun ScoreBreakdownView(
                                     ok -> Color(0xFF15803D)
                                     else -> Color(0xFFB91C1C)
                                 },
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            val resolvedSuggestion = actionSuggestion?.takeIf { it.isNotBlank() }
+                ?: computeActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals)
+            if (resolvedSuggestion.isNotBlank()) {
+                val isBuyAction = !isBlocked && (
+                    priceZone?.uppercase() == "IN_ZONE" ||
+                        (priceZone?.uppercase() == "NEAR_ZONE" && technicalSignals.none { it.kind == "BEAR" } && technicalSignals.any { it.kind == "BULL" })
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = when {
+                        isBlocked -> Color(0xFFFEF2F2)
+                        isBuyAction -> Color(0xFFF0FDF4)
+                        else -> Color(0xFFF8FAFC)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isBlocked -> Color(0xFFFECACA)
+                            isBuyAction -> Color(0xFFBBF7D0)
+                            else -> Color(0xFFE2E8F0)
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "💡 アクション提案: $resolvedSuggestion",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            isBlocked -> Color(0xFF991B1B)
+                            isBuyAction -> Color(0xFF166534)
+                            else -> Color(0xFF334155)
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (technicalSignals.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "テクニカル:",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF64748B),
+                    )
+                    technicalSignals.forEach { sig ->
+                        val isBull = sig.kind == "BULL"
+                        val isBear = sig.kind == "BEAR"
+                        val bg = when {
+                            isBull -> Color(0xFFECFDF5)
+                            isBear -> Color(0xFFFEF2F2)
+                            else -> Color(0xFFEFF6FF)
+                        }
+                        val fg = when {
+                            isBull -> Color(0xFF047857)
+                            isBear -> Color(0xFFB91C1C)
+                            else -> Color(0xFF1D4ED8)
+                        }
+                        val bd = when {
+                            isBull -> Color(0xFFA7F3D0)
+                            isBear -> Color(0xFFFECACA)
+                            else -> Color(0xFFBFDBFE)
+                        }
+                        val icon = when {
+                            isBull -> "📈"
+                            isBear -> "⚠️"
+                            else -> "🔎"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = bg,
+                            border = BorderStroke(1.dp, bd),
+                        ) {
+                            Text(
+                                text = "$icon ${sig.name}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = fg,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }

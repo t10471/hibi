@@ -86,6 +86,231 @@ def compute_rsi(closes: list[float], period: int = 14) -> list[float | None]:
     return result
 
 
+def _sma_series(values: list[float], period: int) -> list[float | None]:
+    n = len(values)
+    out: list[float | None] = [None] * n
+    if n < period:
+        return out
+    running = sum(values[:period])
+    out[period - 1] = running / period
+    for i in range(period, n):
+        running += values[i] - values[i - period]
+        out[i] = running / period
+    return out
+
+
+def _ema_series(values: list[float], period: int) -> list[float | None]:
+    n = len(values)
+    out: list[float | None] = [None] * n
+    if n < period:
+        return out
+    k = 2.0 / (period + 1)
+    ema = sum(values[:period]) / period
+    out[period - 1] = ema
+    for i in range(period, n):
+        ema = values[i] * k + ema * (1.0 - k)
+        out[i] = ema
+    return out
+
+
+def detect_technical_signals(rows: list[dict[str, float]]) -> list[dict[str, str]]:
+    """Deterministically detect GC/DC, Sakata 5 patterns, BB, MACD, VCP, OBV, Fibonacci, and Double Bottom/Top."""
+    signals: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(name: str, kind: str, category: str) -> None:
+        if name not in seen:
+            seen.add(name)
+            signals.append({"name": name, "kind": kind, "category": category})
+
+    n = len(rows)
+    if n < 3:
+        return signals
+
+    closes = [r["close"] for r in rows]
+    opens = [r["open"] for r in rows]
+    highs = [r["high"] for r in rows]
+    lows = [r["low"] for r in rows]
+    vols = [r["volume"] for r in rows]
+
+    # --- 1. Moving Average Crosses (Golden Cross / Dead Cross / Perfect Order) ---
+    sma5 = _sma_series(closes, 5)
+    sma20 = _sma_series(closes, 20)
+    sma25 = _sma_series(closes, 25)
+    sma50 = _sma_series(closes, 50)
+    sma200 = _sma_series(closes, 200)
+
+    def _check_cross(fast: list[float | None], slow: list[float | None], label: str, lookback: int = 3) -> None:
+        for offset in range(1, min(lookback + 1, n)):
+            idx = n - offset
+            prev_idx = idx - 1
+            if prev_idx < 0:
+                break
+            f_cur, s_cur = fast[idx], slow[idx]
+            f_prev, s_prev = fast[prev_idx], slow[prev_idx]
+            if None in (f_cur, s_cur, f_prev, s_prev):
+                continue
+            if f_prev <= s_prev and f_cur > s_cur:
+                _add(f"ゴールデンクロス({label})", "BULL", "MA")
+                return
+            if f_prev >= s_prev and f_cur < s_cur:
+                _add(f"デッドクロス({label})", "BEAR", "MA")
+                return
+
+    _check_cross(sma5, sma25, "5/25日", lookback=3)
+    _check_cross(sma50, sma200, "50/200日", lookback=5)
+
+    if None not in (sma5[-1], sma20[-1], sma50[-1]):
+        if sma5[-1] > sma20[-1] > sma50[-1] and closes[-1] > sma5[-1]:
+            _add("パーフェクトオーダー(上昇)", "BULL", "MA")
+        elif sma5[-1] < sma20[-1] < sma50[-1] and closes[-1] < sma5[-1]:
+            _add("パーフェクトオーダー(下降)", "BEAR", "MA")
+
+    # --- 2. Sakata Five Methods (酒田五法) ---
+    r0, r1, r2 = rows[-1], rows[-2], rows[-3]
+    b0 = abs(r0["close"] - r0["open"])
+    b1 = abs(r1["close"] - r1["open"])
+    b2 = abs(r2["close"] - r2["open"])
+    rng0 = max(r0["high"] - r0["low"], 1e-9)
+    rng1 = max(r1["high"] - r1["low"], 1e-9)
+    rng2 = max(r2["high"] - r2["low"], 1e-9)
+
+    bull0, bull1, bull2 = r0["close"] > r0["open"], r1["close"] > r1["open"], r2["close"] > r2["open"]
+    bear0, bear1, bear2 = r0["close"] < r0["open"], r1["close"] < r1["open"], r2["close"] < r2["open"]
+
+    # 赤三兵 / 黒三兵（三羽烏）
+    if bull0 and bull1 and bull2 and r0["close"] > r1["close"] > r2["close"] and r0["low"] >= r1["low"] >= r2["low"]:
+        _add("赤三兵(酒田)", "BULL", "SAKATA")
+    if bear0 and bear1 and bear2 and r0["close"] < r1["close"] < r2["close"] and r0["high"] <= r1["high"] <= r2["high"]:
+        _add("黒三兵/三羽烏(酒田)", "BEAR", "SAKATA")
+
+    # 三川明けの明星 / 三川宵の明星
+    mid_small = (b1 / rng1) <= 0.35 and (b1 < b2 * 0.5)
+    if bear2 and (b2 / rng2 >= 0.45) and mid_small and bull0 and (b0 / rng0 >= 0.45) and r0["close"] >= (r2["open"] + r2["close"]) / 2.0:
+        _add("三川明けの明星(酒田)", "BULL", "SAKATA")
+    if bull2 and (b2 / rng2 >= 0.45) and mid_small and bear0 and (b0 / rng0 >= 0.45) and r0["close"] <= (r2["open"] + r2["close"]) / 2.0:
+        _add("三川宵の明星(酒田)", "BEAR", "SAKATA")
+
+    # 三空叩き込み / 三空踏み上げ (3 consecutive gaps)
+    if n >= 4:
+        r3 = rows[-4]
+        if r2["high"] < r3["low"] and r1["high"] < r2["low"] and r0["high"] < r1["low"]:
+            _add("三空叩き込み(酒田・反発警戒)", "BULL", "SAKATA")
+        if r2["low"] > r3["high"] and r1["low"] > r2["high"] and r0["low"] > r1["high"]:
+            _add("三空踏み上げ(酒田・過熱警戒)", "BEAR", "SAKATA")
+
+    # 包み足 (Engulfing) / ハラミ足 (Inside Bar) / ピンバー (下ヒゲ・上ヒゲ)
+    if bear1 and bull0 and r0["open"] <= r1["close"] and r0["close"] >= r1["open"] and b0 > b1:
+        _add("陽の包み足", "BULL", "SAKATA")
+    elif bull1 and bear0 and r0["open"] >= r1["close"] and r0["close"] <= r1["open"] and b0 > b1:
+        _add("陰の包み足", "BEAR", "SAKATA")
+
+    if r0["high"] <= r1["high"] and r0["low"] >= r1["low"]:
+        _add("ハラミ足(勢い一服)", "NEUTRAL", "SAKATA")
+
+    lower_wick = min(r0["open"], r0["close"]) - r0["low"]
+    upper_wick = r0["high"] - max(r0["open"], r0["close"])
+    if lower_wick >= b0 * 1.5 and (lower_wick / rng0) >= 0.45:
+        _add("長い下ヒゲ(買い支え)", "BULL", "SAKATA")
+    elif upper_wick >= b0 * 1.5 and (upper_wick / rng0) >= 0.45:
+        _add("長い上ヒゲ(上値重い)", "BEAR", "SAKATA")
+
+    # --- 3. Bollinger Bands (20-day +/-2sigma) ---
+    if n >= 21:
+        def _bb(end_idx: int) -> tuple[float, float, float]:
+            window = closes[end_idx - 19 : end_idx + 1]
+            mean = sum(window) / 20.0
+            var = sum((x - mean) ** 2 for x in window) / 20.0
+            sd = math.sqrt(var)
+            return mean - 2.0 * sd, mean, mean + 2.0 * sd
+
+        low_cur, mid_cur, up_cur = _bb(n - 1)
+        low_prev, _, up_prev = _bb(n - 2)
+        if closes[-2] < low_prev and closes[-1] >= low_cur:
+            _add("ボリバン-2σ内復帰", "BULL", "BB")
+        elif closes[-1] > up_cur:
+            _add("ボリバン+2σ突破(過熱)", "BEAR", "BB")
+        # Squeeze check: current bandwidth <= 85% of min over prior 15 days
+        if n >= 36 and mid_cur > 0:
+            bw_cur = (up_cur - low_cur) / mid_cur
+            prev_bws = []
+            for idx in range(n - 16, n - 1):
+                l_i, m_i, u_i = _bb(idx)
+                if m_i > 0:
+                    prev_bws.append((u_i - l_i) / m_i)
+            if prev_bws and bw_cur <= min(prev_bws) * 1.02 and bw_cur < 0.12:
+                _add("ボリバンスクイーズ(エネルギー蓄積)", "NEUTRAL", "BB")
+
+    # --- 4. MACD (12, 26, 9) Cross ---
+    if n >= 36:
+        ema12 = _ema_series(closes, 12)
+        ema26 = _ema_series(closes, 26)
+        macd_line = [
+            (ema12[i] - ema26[i]) if (ema12[i] is not None and ema26[i] is not None) else None
+            for i in range(n)
+        ]
+        valid_macd = [v for v in macd_line if v is not None]
+        if len(valid_macd) >= 11:
+            sig_valid = _ema_series(valid_macd, 9)
+            if sig_valid[-1] is not None and sig_valid[-2] is not None:
+                m_cur, m_prev = valid_macd[-1], valid_macd[-2]
+                s_cur, s_prev = sig_valid[-1], sig_valid[-2]
+                if m_prev <= s_prev and m_cur > s_cur:
+                    _add("MACD買いクロス", "BULL", "MACD")
+                elif m_prev >= s_prev and m_cur < s_cur:
+                    _add("MACD売りクロス", "BEAR", "MACD")
+
+    # --- 5. VCP (Volatility & Volume Contraction) ---
+    if n >= 25:
+        rng_5 = sum((highs[i] - lows[i]) / max(closes[i], 1e-9) for i in range(n - 5, n)) / 5.0
+        rng_20 = sum((highs[i] - lows[i]) / max(closes[i], 1e-9) for i in range(n - 20, n)) / 20.0
+        vol_5 = sum(vols[n - 5 : n]) / 5.0
+        vol_20 = sum(vols[n - 20 : n]) / 20.0
+        if rng_20 > 0 and vol_20 > 0 and rng_5 <= rng_20 * 0.72 and vol_5 <= vol_20 * 0.78:
+            _add("VCP収縮(値幅・出来高減)", "NEUTRAL", "PATTERN")
+
+    # --- 6. Double Bottom / Double Top (W / M pattern in last 50 bars) ---
+    if n >= 30:
+        win_l = lows[-45:] if n >= 45 else lows
+        win_h = highs[-45:] if n >= 45 else highs
+        half = len(win_l) // 2
+        if half >= 8:
+            l1, l2 = min(win_l[:half]), min(win_l[half:])
+            mid_peak = max(win_h[half - 3 : half + 4])
+            if l1 > 0 and abs(l2 - l1) / l1 <= 0.03 and mid_peak > l1 * 1.05 and closes[-1] > l2 * 1.02:
+                _add("ダブルボトム形成(W字)", "BULL", "PATTERN")
+            h1, h2 = max(win_h[:half]), max(win_h[half:])
+            mid_trough = min(win_l[half - 3 : half + 4])
+            if h1 > 0 and abs(h2 - h1) / h1 <= 0.03 and mid_trough < h1 * 0.95 and closes[-1] < h2 * 0.98:
+                _add("ダブルトップ警戒(M字)", "BEAR", "PATTERN")
+
+    # --- 7. OBV Bullish Divergence (price near 20d low while OBV rises) ---
+    if n >= 22:
+        obv = [0.0] * n
+        for i in range(1, n):
+            if closes[i] > closes[i - 1]:
+                obv[i] = obv[i - 1] + vols[i]
+            elif closes[i] < closes[i - 1]:
+                obv[i] = obv[i - 1] - vols[i]
+            else:
+                obv[i] = obv[i - 1]
+        if closes[-1] <= min(closes[-20:-5]) * 1.01 and obv[-1] > max(obv[-20:-5]):
+            _add("OBV強気ダイバージェンス(大口買い集め)", "BULL", "VOLUME")
+
+    # --- 8. Fibonacci Retracement Zones (60-day swing high/low) ---
+    if n >= 30:
+        swing_h = max(highs[-60:] if n >= 60 else highs)
+        swing_l = min(lows[-60:] if n >= 60 else lows)
+        if swing_h > swing_l * 1.10:
+            retrace = (swing_h - closes[-1]) / (swing_h - swing_l)
+            for lvl, lbl in ((0.382, "38.2%"), (0.500, "50.0%"), (0.618, "61.8%")):
+                if abs(retrace - lvl) <= 0.025:
+                    _add(f"フィボナッチ{lbl}押し圏", "NEUTRAL", "FIBO")
+                    break
+
+    return signals
+
+
 def analyze_ohlcv_rows(rows: list[dict[str, float]], currency: str = "USD") -> dict[str, Any] | None:
     """Compute deterministic technical & falling-knife metrics from daily OHLCV rows.
 
@@ -181,6 +406,8 @@ def analyze_ohlcv_rows(rows: list[dict[str, float]], currency: str = "USD") -> d
     else:
         knife_status = "NEUTRAL"
 
+    technical_signals = detect_technical_signals(rows)
+
     return {
         "asOfDate": latest.get("date", ""),
         "currency": currency,
@@ -208,6 +435,7 @@ def analyze_ohlcv_rows(rows: list[dict[str, float]], currency: str = "USD") -> d
         "volumeRatio5d": round(volume_ratio_5d, 2) if volume_ratio_5d is not None else None,
         "knifeStatus": knife_status,
         "stabilizationSignals": stabilization_signals,
+        "technicalSignals": technical_signals,
     }
 
 
@@ -224,7 +452,7 @@ def fetch_daily_snapshot(symbol: str, market: str = "") -> dict[str, Any] | None
 
     try:
         tk = yf.Ticker(yf_ticker)
-        hist = tk.history(period="6mo", interval="1d", auto_adjust=False)
+        hist = tk.history(period="1y", interval="1d", auto_adjust=False)
         if hist is None or hist.empty or len(hist) < 2:
             return None
 
@@ -305,6 +533,15 @@ def format_daily_snapshot_text(snap: dict[str, Any]) -> str:
         f"  - 指標: " + ", ".join(ma_parts),
         f"  - ナイフ判定ヒント: {knife_line}",
     ]
+    tech_sigs = snap.get("technicalSignals") or []
+    if tech_sigs:
+        sig_labels = []
+        for s in tech_sigs:
+            icon = "📈" if s.get("kind") == "BULL" else ("⚠️" if s.get("kind") == "BEAR" else "🔎")
+            sig_labels.append(f"{icon}{s.get('name')}")
+        lines.append("  - 検出テクニカルサイン: " + " / ".join(sig_labels))
+    else:
+        lines.append("  - 検出テクニカルサイン: 特段のサインなし")
     return "\n".join(lines)
 
 

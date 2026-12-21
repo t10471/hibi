@@ -40,6 +40,12 @@ export interface SimpleGates {
   knife?: GateState;
 }
 
+export interface TechnicalSignal {
+  name: string;
+  kind: 'BULL' | 'BEAR' | 'NEUTRAL';
+  category?: string;
+}
+
 export interface StockScenario {
   id?: string;
   symbol: string;         // 例: "NFLX", "7203"
@@ -63,6 +69,8 @@ export interface StockScenario {
   latestPriceZone?: PriceZone;
   latestPriceDiffPct?: number;
   latestTargetBuyUpper?: string;
+  latestTechnicalSignals?: TechnicalSignal[];
+  latestActionSuggestion?: string;
   latestScore?: number | null;
   latestScoreBreakdown?: ScoreBreakdown | null;
   latestGateBlocked?: boolean;
@@ -84,6 +92,8 @@ export interface StockReportVerdict {
   priceZone?: PriceZone;
   priceDiffPct?: number;
   targetBuyUpper?: string;
+  technicalSignals?: TechnicalSignal[];
+  actionSuggestion?: string;
   score?: number;
   scoreBreakdown?: ScoreBreakdown;
   gateBlocked?: boolean;

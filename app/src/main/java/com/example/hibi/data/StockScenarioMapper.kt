@@ -60,6 +60,8 @@ object StockScenarioMapper {
             latestPriceZone = data["latestPriceZone"] as? String,
             latestPriceDiffPct = (data["latestPriceDiffPct"] as? Number)?.toDouble(),
             latestTargetBuyUpper = data["latestTargetBuyUpper"] as? String,
+            latestTechnicalSignals = parseTechnicalSignals(data["latestTechnicalSignals"]),
+            latestActionSuggestion = data["latestActionSuggestion"] as? String,
             latestScore = (data["latestScore"] as? Number)?.toInt(),
             latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
             latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
@@ -71,6 +73,20 @@ object StockScenarioMapper {
             createdAt = createdAt,
         )
     }.getOrNull()
+
+    fun parseTechnicalSignals(raw: Any?): List<TechnicalSignal> {
+        val list = raw as? List<*> ?: return emptyList()
+        return list.mapNotNull { entry ->
+            val m = entry as? Map<*, *> ?: return@mapNotNull null
+            val name = (m["name"] as? String)?.trim().orEmpty()
+            if (name.isEmpty()) return@mapNotNull null
+            TechnicalSignal(
+                name = name,
+                kind = (m["kind"] as? String)?.uppercase()?.trim().orEmpty().ifEmpty { "NEUTRAL" },
+                category = (m["category"] as? String)?.uppercase()?.trim().orEmpty(),
+            )
+        }
+    }
 
     fun parseSimpleGates(raw: Any?): SimpleGates? {
         val m = raw as? Map<*, *> ?: return null

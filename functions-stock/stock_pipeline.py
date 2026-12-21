@@ -53,6 +53,7 @@ from scenario_parser import (
     MAX_INJECTED_KNOWLEDGE_CHARS,
     MAX_INJECTED_KNOWLEDGE_ITEMS,
     VALID_VERDICTS,
+    compute_action_suggestion,
     default_split_steps,
     effective_scenario_status,
     ensure_concrete_schedule,
@@ -120,6 +121,7 @@ def run_daily(
     symbol_to_status: dict[str, str] = ctx.get("symbol_to_status", {})
     symbol_to_target_price: dict[str, str] = ctx.get("symbol_to_target_price", {})
     symbol_to_growth_scenario: dict[str, str] = ctx.get("symbol_to_growth_scenario", {})
+    symbol_to_snapshot: dict[str, dict[str, Any]] = ctx.get("symbol_to_snapshot", {})
 
     if active_count == 0:
         print(f"[INFO] No active HOLDING/WATCH scenarios for market={mkt}; skipping daily action check.")
@@ -178,7 +180,7 @@ def run_daily(
         "  - `ABOVE_ZONE`（`priceDiffPct > 3.0`：買いたい金額より明らかに上）→ **`HOLD` / `WATCH`**（高値追いしない・押し目待ち）\n"
         "  - ※保有中の過熱・目標株価到達による一部利確は `TRIM`。\n"
         "  - ※前回購入からの経過日数（時間分散）はゲートで弾かず、必要なら `oneLiner` に参考情報として添えるだけにする。\n"
-        "- 3) 各銘柄の `oneLiner` は **『現在株価（買いたい金額上限比 ±X.X%）｜3ゲート状態と具体的な次アクション』** を1〜2文で簡潔に書いてください。\n"
+        "- 3) 各銘柄の `oneLiner` は **『現在株価（買いたい金額上限比 ±X.X%）｜3ゲート状態と具体的な次アクション（検出テクニカルサインがあれば簡潔に触れる）』** を1〜2文で簡潔に書いてください。\n"
         "- 4) **ステップ条件の厳守**: `updatedSteps` は『⚠️ スケジュール未整備』の銘柄のみ出力し、**既存の買いたい金額（押し目帯）を「50DMA突破」「高値ブレイク」などの順張り条件で勝手に吊り上げないこと**。\n"
         "- 5) 『目標株価・成長シナリオ: ⚠️ 未設定』の銘柄のみ `targetPrice` と `growthScenario` を補完してください。\n"
         "- ※本文は「本日の地合いサマリー」＋「全銘柄サマリー表（現在値・買いたい金額比・3ゲート 前/イ/ナ・判定・一言結論）」＋「BUY / ADD / SELL / TRIM 銘柄の補足（各2行）」で簡潔にまとめ、末尾の ```json ... ``` ブロックを必ず閉じてください。Markdownテーブルは行間に空行を入れないでください。\n\n"
@@ -210,6 +212,24 @@ def run_daily(
     record_usage_to_firestore(db, action_meta, usd_to_jpy=usd_to_jpy)
 
     verdicts, extra_candidates = parse_action_payload(action_raw, base_date=now.date())
+    # Attach deterministic yfinance technical signals and compute per-stock action suggestion
+    for v in verdicts:
+        sym_u = normalize_symbol_key(v["symbol"])
+        snap = symbol_to_snapshot.get(sym_u)
+        if snap and "technicalSignals" in snap:
+            v["technicalSignals"] = snap["technicalSignals"]
+        if "gates" in v:
+            suggestion = compute_action_suggestion(
+                verdict=v["verdict"],
+                gates=v.get("gates"),
+                price_zone=v.get("priceZone"),
+                gate_blocked=bool(v.get("gateBlocked")),
+                gate_reasons=v.get("gateReasons"),
+                technical_signals=v.get("technicalSignals"),
+            )
+            if suggestion:
+                v["actionSuggestion"] = suggestion
+
     action_clean_md = strip_verdicts_block(action_raw)
     report_verdicts = [
         {
@@ -224,6 +244,8 @@ def run_daily(
                 "priceZone",
                 "priceDiffPct",
                 "targetBuyUpper",
+                "technicalSignals",
+                "actionSuggestion",
                 "score",
                 "scoreBreakdown",
                 "gateBlocked",
@@ -299,6 +321,10 @@ def run_daily(
                 patch["latestPriceDiffPct"] = v["priceDiffPct"]
             if "targetBuyUpper" in v:
                 patch["latestTargetBuyUpper"] = v["targetBuyUpper"]
+            if "technicalSignals" in v:
+                patch["latestTechnicalSignals"] = v["technicalSignals"]
+            if "actionSuggestion" in v:
+                patch["latestActionSuggestion"] = v["actionSuggestion"]
             if "currentPrice" in v:
                 patch["latestPrice"] = v["currentPrice"]
             if "gateBlocked" in v:

@@ -582,6 +582,54 @@ class StockPipelineTest(unittest.TestCase):
         self.assertEqual(snap_stab["knifeStatus"], "STABILIZED")
         self.assertGreaterEqual(snap_stab["noNewLowDays"], 2)
 
+    def test_detect_technical_signals_sakata_and_crosses(self):
+        from market_data import detect_technical_signals
+
+        # 赤三兵 (Three White Soldiers)
+        akasanpei_rows = [
+            {"date": "2026-12-01", "open": 100.0, "high": 104.0, "low": 99.0, "close": 103.0, "volume": 1000.0},
+            {"date": "2026-12-02", "open": 103.0, "high": 107.0, "low": 102.0, "close": 106.0, "volume": 1100.0},
+            {"date": "2026-12-03", "open": 106.0, "high": 110.0, "low": 105.0, "close": 109.0, "volume": 1200.0},
+        ]
+        sigs = detect_technical_signals(akasanpei_rows)
+        names = [s["name"] for s in sigs]
+        self.assertIn("赤三兵(酒田)", names)
+
+        # 5/25日 ゴールデンクロス: 25日間下落→横ばい後に急上昇して5DMAが25DMAを上抜け
+        gc_rows = []
+        for i in range(25):
+            c = 100.0 - i * 0.5
+            gc_rows.append({"date": f"d{i}", "open": c + 0.2, "high": c + 1.0, "low": c - 1.0, "close": c, "volume": 1000.0})
+        for j, c in enumerate([89.0, 91.0, 94.0, 98.0, 105.0]):
+            gc_rows.append({"date": f"u{j}", "open": c - 1.0, "high": c + 1.0, "low": c - 1.5, "close": c, "volume": 1500.0})
+        gc_names = [s["name"] for s in detect_technical_signals(gc_rows)]
+        self.assertIn("ゴールデンクロス(5/25日)", gc_names)
+
+    def test_compute_action_suggestion_matrix(self):
+        from scenario_parser import compute_action_suggestion
+
+        ok_gates = {"premise": "OK", "event": "OK", "knife": "OK"}
+        self.assertIn(
+            "予定枠フル(100%)",
+            compute_action_suggestion("ADD", ok_gates, "IN_ZONE", False, [], [{"name": "赤三兵", "kind": "BULL"}]),
+        )
+        self.assertIn(
+            "半分(50%)",
+            compute_action_suggestion("ADD", ok_gates, "IN_ZONE", False, [], [{"name": "デッドクロス", "kind": "BEAR"}]),
+        )
+        self.assertIn(
+            "半分(50%)で今乗る",
+            compute_action_suggestion("ADD", ok_gates, "NEAR_ZONE", False, [], [{"name": "GC", "kind": "BULL"}]),
+        )
+        self.assertIn(
+            "見送り",
+            compute_action_suggestion("HOLD", ok_gates, "NEAR_ZONE", False, [], [{"name": "長い上ヒゲ", "kind": "BEAR"}]),
+        )
+        self.assertIn(
+            "買わない",
+            compute_action_suggestion("HOLD", ok_gates, "ABOVE_ZONE", False, [], [{"name": "GC", "kind": "BULL"}]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

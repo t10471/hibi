@@ -327,6 +327,9 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                           priceZone={sc.latestPriceZone}
                           priceDiffPct={sc.latestPriceDiffPct}
                           targetBuyUpper={sc.latestTargetBuyUpper}
+                          technicalSignals={sc.latestTechnicalSignals}
+                          actionSuggestion={sc.latestActionSuggestion}
+                          verdict={sc.latestVerdict}
                           entryTier={sc.latestEntryTier}
                           gateBlocked={sc.latestGateBlocked}
                           gateReasons={sc.latestGateReasons}

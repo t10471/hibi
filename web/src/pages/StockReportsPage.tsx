@@ -1062,6 +1062,9 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                 priceZone={v.priceZone}
                                 priceDiffPct={v.priceDiffPct}
                                 targetBuyUpper={v.targetBuyUpper}
+                                technicalSignals={v.technicalSignals}
+                                actionSuggestion={v.actionSuggestion}
+                                verdict={v.verdict}
                                 entryTier={v.entryTier}
                                 gateBlocked={v.gateBlocked}
                                 gateReasons={v.gateReasons}
