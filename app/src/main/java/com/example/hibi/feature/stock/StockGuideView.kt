@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private data class SignalGuideItem(
+    val id: String,
     val name: String,
     val kind: String, // BULL / BEAR / NEUTRAL
     val desc: String,
@@ -34,40 +36,43 @@ private data class SignalGuideItem(
 private val SIGNAL_GUIDE_GROUPS: List<Pair<String, List<SignalGuideItem>>> = listOf(
     "📈 移動平均線系（トレンド・クロス）" to listOf(
         SignalGuideItem(
+            "gc",
             "ゴールデンクロス（5/25日・50/200日）",
             "BULL",
             "短期線が長期線を下から上抜けた上昇転換サイン。5/25日は短期の反発初動、50/200日は中長期の上昇入りを示唆。",
         ),
         SignalGuideItem(
+            "dc",
             "デッドクロス（5/25日・50/200日）",
             "BEAR",
             "短期線が長期線を上から下抜けた下落転換サイン。買いたい金額圏内でもサイズを半分に抑えるなど慎重に対応。",
         ),
         SignalGuideItem(
+            "perfect_order",
             "パーフェクトオーダー（上昇 / 下降）",
             "NEUTRAL",
             "5日・20日・50日線が順番に並ぶ強いトレンド状態。上昇は順調、下降は逆張り注意。",
         ),
     ),
     "🕯️ 酒田五法（ローソク足）" to listOf(
-        SignalGuideItem("赤三兵", "BULL", "陽線が3営業日連続で終値・安値を切り上げる強い買いサイン。底値圏での反発信頼度が高い。"),
-        SignalGuideItem("黒三兵（三羽烏）", "BEAR", "陰線が3営業日連続で終値・高値を切り下げる強い売り圧力サイン。"),
-        SignalGuideItem("三川明けの明星", "BULL", "大陰線 → 小実体 → 大陽線と続く代表的な底打ち反転パターン。"),
-        SignalGuideItem("三川宵の明星", "BEAR", "大陽線 → 小実体 → 大陰線と続く天井圏の反転警戒パターン。"),
-        SignalGuideItem("三空叩き込み / 三空踏み上げ", "NEUTRAL", "3日連続で窓を空けて急落（反発警戒）または急騰（過熱警戒）した状態。"),
-        SignalGuideItem("陽の包み足 / 陰の包み足", "NEUTRAL", "前日の実体を翌日の逆方向の足が丸ごと包む転換サイン。"),
-        SignalGuideItem("ハラミ足（勢い一服）", "NEUTRAL", "前日の値幅内に収まる小動き。下落の勢いが止まり動き出す前兆。"),
-        SignalGuideItem("長い下ヒゲ / 長い上ヒゲ", "NEUTRAL", "長い下ヒゲは強い買い戻し（📈）、長い上ヒゲは戻り売りの重さ（⚠️）。"),
+        SignalGuideItem("akasanpei", "赤三兵", "BULL", "陽線が3営業日連続で終値・安値を切り上げる強い買いサイン。底値圏での反発信頼度が高い。"),
+        SignalGuideItem("kurosanpei", "黒三兵（三羽烏）", "BEAR", "陰線が3営業日連続で終値・高値を切り下げる強い売り圧力サイン。"),
+        SignalGuideItem("akenomyojo", "三川明けの明星", "BULL", "大陰線 → 小実体 → 大陽線と続く代表的な底打ち反転パターン。"),
+        SignalGuideItem("yoinomyojo", "三川宵の明星", "BEAR", "大陽線 → 小実体 → 大陰線と続く天井圏の反転警戒パターン。"),
+        SignalGuideItem("sanku", "三空叩き込み / 三空踏み上げ", "NEUTRAL", "3日連続で窓を空けて急落（反発警戒）または急騰（過熱警戒）した状態。"),
+        SignalGuideItem("tsutsumi", "陽の包み足 / 陰の包み足", "NEUTRAL", "前日の実体を翌日の逆方向の足が丸ごと包む転換サイン。"),
+        SignalGuideItem("harami", "ハラミ足（勢い一服）", "NEUTRAL", "前日の値幅内に収まる小動き。下落の勢いが止まり動き出す前兆。"),
+        SignalGuideItem("pinbar", "長い下ヒゲ / 長い上ヒゲ", "NEUTRAL", "長い下ヒゲは強い買い戻し（📈）、長い上ヒゲは戻り売りの重さ（⚠️）。"),
     ),
     "🔎 パターン・ボラティリティ・出来高・水準" to listOf(
-        SignalGuideItem("ボリバン -2σ内復帰", "BULL", "-2σ割れ急落後に終値でバンド内へ戻った急落一服サイン。"),
-        SignalGuideItem("ボリバン +2σ突破（過熱）", "BEAR", "+2σを上抜けた短期過熱状態。飛びつき回避・押し目待ち。"),
-        SignalGuideItem("ボリバンスクイーズ", "NEUTRAL", "バンド幅が極端に狭まりエネルギーを蓄積中。大きな動きの前兆。"),
-        SignalGuideItem("MACD 買いクロス / 売りクロス", "NEUTRAL", "MACD線がシグナル線を上抜けると勢い好転（📈）、下抜けると減速（⚠️）。"),
-        SignalGuideItem("VCP収縮（値幅・出来高減）", "NEUTRAL", "値幅と出来高が細って売り枯れが進行。買いたい金額圏内なら好仕込み時。"),
-        SignalGuideItem("ダブルボトム（W字） / ダブルトップ（M字）", "NEUTRAL", "近い水準で2回底を打つW字（📈底打ち）と2回天井で跳ね返されるM字（⚠️警戒）。"),
-        SignalGuideItem("OBV 強気ダイバージェンス", "BULL", "株価は安値圏でも出来高累積（OBV）が上昇。大口の買い集め兆候。"),
-        SignalGuideItem("フィボナッチ押し目圏（38.2/50/61.8%）", "NEUTRAL", "直近上昇幅に対する代表的な押し目水準付近にいる状態。"),
+        SignalGuideItem("bb_reenter", "ボリバン -2σ内復帰", "BULL", "-2σ割れ急落後に終値でバンド内へ戻った急落一服サイン。"),
+        SignalGuideItem("bb_overheat", "ボリバン +2σ突破（過熱）", "BEAR", "+2σを上抜けた短期過熱状態。飛びつき回避・押し目待ち。"),
+        SignalGuideItem("bb_squeeze", "ボリバンスクイーズ", "NEUTRAL", "バンド幅が極端に狭まりエネルギーを蓄積中。大きな動きの前兆。"),
+        SignalGuideItem("macd_cross", "MACD 買いクロス / 売りクロス", "NEUTRAL", "MACD線がシグナル線を上抜けると勢い好転（📈）、下抜けると減速（⚠️）。"),
+        SignalGuideItem("vcp", "VCP収縮（値幅・出来高減）", "NEUTRAL", "値幅と出来高が細って売り枯れが進行。買いたい金額圏内なら好仕込み時。"),
+        SignalGuideItem("double_bottom", "ダブルボトム（W字） / ダブルトップ（M字）", "NEUTRAL", "近い水準で2回底を打つW字（📈底打ち）と2回天井で跳ね返されるM字（⚠️警戒）。"),
+        SignalGuideItem("obv_div", "OBV 強気ダイバージェンス", "BULL", "株価は安値圏でも出来高累積（OBV）が上昇。大口の買い集め兆候。"),
+        SignalGuideItem("fibo", "フィボナッチ押し目圏（38.2/50/61.8%）", "NEUTRAL", "直近上昇幅に対する代表的な押し目水準付近にいる状態。"),
     ),
 )
 
@@ -234,9 +239,19 @@ internal fun StockGuideView(
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("$icon ${sig.name}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg)
-                                Text(sig.desc, fontSize = 11.sp, lineHeight = 15.sp, color = Color(0xFF334155))
+                            Row(
+                                modifier = Modifier.padding(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SignalMiniChart(diagramId = sig.id)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text("$icon ${sig.name}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg)
+                                    Text(sig.desc, fontSize = 11.sp, lineHeight = 15.sp, color = Color(0xFF334155))
+                                }
                             }
                         }
                     }

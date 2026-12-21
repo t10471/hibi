@@ -1,9 +1,12 @@
+import { SignalDiagram, SignalDiagramId } from '../components/SignalDiagram';
+
 interface StockGuidePageProps {
   onOpenReports?: () => void;
   onOpenScenarios?: () => void;
 }
 
 interface SignalDoc {
+  id: SignalDiagramId;
   name: string;
   kind: 'BULL' | 'BEAR' | 'NEUTRAL';
   desc: string;
@@ -14,16 +17,19 @@ const SIGNAL_GROUPS: { title: string; items: SignalDoc[] }[] = [
     title: '📈 移動平均線系（トレンド・クロス）',
     items: [
       {
+        id: 'gc',
         name: 'ゴールデンクロス（5/25日・50/200日）',
         kind: 'BULL',
         desc: '短期線が長期線を下から上へ突き抜けた上昇転換サイン。5/25日は短期の反発初動、50/200日は中長期の上昇トレンド入りを示唆。',
       },
       {
+        id: 'dc',
         name: 'デッドクロス（5/25日・50/200日）',
         kind: 'BEAR',
         desc: '短期線が長期線を上から下へ割り込んだ下落転換サイン。買いたい金額圏内でも、サイズを半分に抑えるなど慎重に対応。',
       },
       {
+        id: 'perfect_order',
         name: 'パーフェクトオーダー（上昇 / 下降）',
         kind: 'NEUTRAL',
         desc: '5日・20日・50日移動平均線が上から（または下から）順番に綺麗に並んだ強いトレンド状態。上昇は順調、下降は逆張り注意。',
@@ -34,41 +40,49 @@ const SIGNAL_GROUPS: { title: string; items: SignalDoc[] }[] = [
     title: '🕯️ 酒田五法（ローソク足の反転・継続サイン）',
     items: [
       {
+        id: 'akasanpei',
         name: '赤三兵',
         kind: 'BULL',
         desc: '陽線が3営業日連続で終値・安値を切り上げる強い買いサイン。底値圏で出ると反発開始の信頼度が高い。',
       },
       {
+        id: 'kurosanpei',
         name: '黒三兵（三羽烏）',
         kind: 'BEAR',
         desc: '陰線が3営業日連続で終値・高値を切り下げる強い売り圧力サイン。高値圏や下落初動では警戒。',
       },
       {
+        id: 'akenomyojo',
         name: '三川明けの明星',
         kind: 'BULL',
         desc: '大陰線 → 小さなローソク足（迷い） → 大陽線と続く代表的な底打ち反転パターン。',
       },
       {
+        id: 'yoinomyojo',
         name: '三川宵の明星',
         kind: 'BEAR',
         desc: '大陽線 → 小さなローソク足 → 大陰線と続く天井圏の反転警戒パターン。',
       },
       {
+        id: 'sanku',
         name: '三空叩き込み / 三空踏み上げ',
         kind: 'NEUTRAL',
         desc: '3日連続で窓（ギャップ）を空けて急落（叩き込み＝行き過ぎ反発警戒）または急騰（踏み上げ＝短期過熱警戒）した状態。',
       },
       {
+        id: 'tsutsumi',
         name: '陽の包み足 / 陰の包み足',
         kind: 'NEUTRAL',
         desc: '前日のローソク足の実体を翌日の逆方向の足が丸ごと包み込む形。陽の包み足は強い買い転換、陰の包み足は売り転換の兆候。',
       },
       {
+        id: 'harami',
         name: 'ハラミ足（勢い一服）',
         kind: 'NEUTRAL',
         desc: '前日の高値〜安値の値幅の中にすっぽり収まる小さな足。下落の勢いが止まり、次の方向へ動き出す前兆。',
       },
       {
+        id: 'pinbar',
         name: '長い下ヒゲ（買い支え） / 長い上ヒゲ（上値重い）',
         kind: 'NEUTRAL',
         desc: '長い下ヒゲは安値で強い買い戻しが入った底堅さ（📈）、長い上ヒゲは高値で戻り売りに押された重さ（⚠️）を示す。',
@@ -79,41 +93,49 @@ const SIGNAL_GROUPS: { title: string; items: SignalDoc[] }[] = [
     title: '🔎 チャートパターン・ボラティリティ・出来高・水準',
     items: [
       {
+        id: 'bb_reenter',
         name: 'ボリバン -2σ内復帰',
         kind: 'BULL',
         desc: 'ボリンジャーバンド -2σ の外へ急落したあと終値でバンド内へ戻った状態。急落（バンドウォーク）一服の機械的サイン。',
       },
       {
+        id: 'bb_overheat',
         name: 'ボリバン +2σ突破（過熱）',
         kind: 'BEAR',
         desc: '統計的な上限（+2σ）を上抜けた短期過熱状態。新規の飛びつきは避け、押し目を待つのが無難。',
       },
       {
+        id: 'bb_squeeze',
         name: 'ボリバンスクイーズ（エネルギー蓄積）',
         kind: 'NEUTRAL',
         desc: 'バンド幅が極端に狭まり値動きが静かになった状態。次の大きなトレンド（上抜け・下抜け）の前兆。',
       },
       {
+        id: 'macd_cross',
         name: 'MACD 買いクロス / 売りクロス',
         kind: 'NEUTRAL',
         desc: 'MACD線がシグナル線を上抜けると勢い好転（📈）、下抜けると勢い減速（⚠️）。移動平均線よりやや早めに反応する。',
       },
       {
+        id: 'vcp',
         name: 'VCP収縮（値幅・出来高減）',
         kind: 'NEUTRAL',
         desc: '直近の値幅と出来高がともに細って「売り枯れ」が進んでいる状態。買いたい金額圏内なら静かに仕込みやすい好機。',
       },
       {
+        id: 'double_bottom',
         name: 'ダブルボトム（W字） / ダブルトップ（M字）',
         kind: 'NEUTRAL',
         desc: '近い水準で2回底を打って反発する W字（📈底打ち）と、2回高値で跳ね返される M字（⚠️天井警戒）。',
       },
       {
+        id: 'obv_div',
         name: 'OBV 強気ダイバージェンス',
         kind: 'BULL',
         desc: '株価はまだ安値圏なのに出来高の累積（OBV）が切り上がっている状態。大口投資家が静かに買い集めている兆候。',
       },
       {
+        id: 'fibo',
         name: 'フィボナッチ押し目圏（38.2% / 50.0% / 61.8%）',
         kind: 'NEUTRAL',
         desc: '直近の上昇幅に対する代表的な押し目比率の付近にいる状態。多くの投資家が意識する支持帯の目安。',
@@ -388,20 +410,25 @@ export function StockGuidePage({ onOpenReports, onOpenScenarios }: StockGuidePag
                       border: `1px solid ${isBull ? '#bbf7d0' : isBear ? '#fecaca' : '#e2e8f0'}`,
                       borderRadius: 8,
                       padding: '8px 10px',
-                      display: 'grid',
-                      gap: 3,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
                     }}
                   >
-                    <div
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 'bold',
-                        color: isBull ? '#047857' : isBear ? '#b91c1c' : '#1e3a8a',
-                      }}
-                    >
-                      {isBull ? '📈' : isBear ? '⚠️' : '🔎'} {sig.name}
+                    <SignalDiagram id={sig.id} />
+                    <div style={{ display: 'grid', gap: 3, flex: 1, minWidth: 200 }}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 'bold',
+                          color: isBull ? '#047857' : isBear ? '#b91c1c' : '#1e3a8a',
+                        }}
+                      >
+                        {isBull ? '📈' : isBear ? '⚠️' : '🔎'} {sig.name}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.5 }}>{sig.desc}</div>
                     </div>
-                    <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.5 }}>{sig.desc}</div>
                   </div>
                 );
               })}
