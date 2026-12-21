@@ -981,7 +981,7 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                           </span>
                         );
                       })}
-                      {report.verdicts.some((v) => typeof v.score === 'number' || Boolean(v.scoreBreakdown)) && (
+                      {report.verdicts.some((v) => Boolean(v.gates) || typeof v.score === 'number' || Boolean(v.scoreBreakdown)) && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1001,8 +1001,8 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                           }}
                         >
                           {openScoresReportId === (report.id || report.date)
-                            ? '▲ スコア内訳を閉じる'
-                            : '📊 スコア内訳を見る'}
+                            ? '▲ 判定内訳を閉じる'
+                            : '📊 判定内訳を見る'}
                         </button>
                       )}
                     </div>
@@ -1058,6 +1058,11 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                               <ScoreBreakdownBar
                                 score={v.score}
                                 breakdown={v.scoreBreakdown}
+                                gates={v.gates}
+                                priceZone={v.priceZone}
+                                priceDiffPct={v.priceDiffPct}
+                                targetBuyUpper={v.targetBuyUpper}
+                                entryTier={v.entryTier}
                                 gateBlocked={v.gateBlocked}
                                 gateReasons={v.gateReasons}
                                 fearBypass={v.fearBypass}

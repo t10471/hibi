@@ -82,6 +82,145 @@ def extract_current_price(raw_price: Any, one_liner: str = "") -> str:
     return m.group(1).strip()[:40] if m else ""
 
 
+VALID_GATE_STATES = {"OK", "NG"}
+VALID_PRICE_ZONES = {"IN_ZONE", "NEAR_ZONE", "ABOVE_ZONE"}
+
+
+def normalize_gates(raw_gates: Any) -> dict[str, str] | None:
+    """Normalize the 3-gate status dict: premise, event, knife -> 'OK' | 'NG'."""
+    if not isinstance(raw_gates, dict):
+        return None
+    normalized: dict[str, str] = {}
+    for key in ("premise", "event", "knife"):
+        if key in raw_gates:
+            val = str(raw_gates.get(key) or "").upper().strip()
+            if val in VALID_GATE_STATES:
+                normalized[key] = val
+            elif val in {"PASS", "TRUE", "CLEAR"}:
+                normalized[key] = "OK"
+            elif val in {"FAIL", "BLOCK", "BLOCKED", "FALSE"}:
+                normalized[key] = "NG"
+    return normalized if len(normalized) == 3 else None
+
+
+def normalize_price_zone(raw_zone: Any, price_diff_pct: float | None = None) -> str | None:
+    """Normalize price zone classification against target buy upper bound."""
+    z = str(raw_zone or "").upper().strip()
+    if z in VALID_PRICE_ZONES:
+        return z
+    if price_diff_pct is not None:
+        if price_diff_pct <= 0.0:
+            return "IN_ZONE"
+        if price_diff_pct <= 3.0:
+            return "NEAR_ZONE"
+        return "ABOVE_ZONE"
+    return None
+
+
+def _safe_float_opt(val: Any) -> float | None:
+    try:
+        if val is None or val == "":
+            return None
+        return round(float(val), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def evaluate_simple_gates_and_zone(
+    verdict: str,
+    status: str,
+    gates: dict[str, str],
+    price_zone: str | None,
+    price_diff_pct: float | None = None,
+    fear_bypass: bool = False,
+    fear_bypass_reason: str = "",
+) -> dict[str, Any]:
+    """Enforce the 3-gate + price-zone model (no 100-point score)."""
+    is_holding = status == "HOLDING" or verdict in {"ADD", "HOLD", "TRIM", "SELL"}
+    gate_reasons: list[str] = []
+    fear_bypass_applied = False
+
+    if gates.get("premise") == "NG":
+        gate_reasons.append("前提崩壊")
+    if gates.get("event") == "NG":
+        gate_reasons.append("イベント直前(3営業日以内)")
+
+    resolved_zone = normalize_price_zone(price_zone, price_diff_pct)
+    if price_diff_pct is not None:
+        # Enforce numeric consistency if priceDiffPct contradicts priceZone
+        if price_diff_pct > 3.0:
+            resolved_zone = "ABOVE_ZONE"
+        elif price_diff_pct <= 0.0:
+            resolved_zone = "IN_ZONE"
+        else:
+            resolved_zone = "NEAR_ZONE"
+
+    if gates.get("knife") == "NG":
+        can_bypass = (
+            bool(fear_bypass)
+            and not gate_reasons
+            and resolved_zone == "IN_ZONE"
+        )
+        if can_bypass:
+            fear_bypass_applied = True
+        else:
+            gate_reasons.append("落ちるナイフ(下げ止まり未確認)")
+
+    resolved_verdict = verdict
+    if gate_reasons:
+        if gates.get("premise") == "NG":
+            resolved_verdict = "SELL" if is_holding else "DROP"
+        elif resolved_verdict in {"BUY", "GO"}:
+            resolved_verdict = "WATCH"
+        elif resolved_verdict == "ADD":
+            resolved_verdict = "HOLD"
+        return {
+            "verdict": resolved_verdict,
+            "score": None,
+            "gates": gates,
+            "priceZone": resolved_zone,
+            "priceDiffPct": price_diff_pct,
+            "gateBlocked": True,
+            "gateReasons": gate_reasons,
+            "entryTier": "BLOCKED",
+            "fearBypass": False,
+            "fearBypassReason": "",
+        }
+
+    # All 3 gates passed -> decide strictly by priceZone (keep TRIM/SELL/DROP if explicitly set)
+    if resolved_verdict in {"TRIM", "SELL", "DROP"}:
+        tier = "WAIT"
+    elif resolved_zone == "ABOVE_ZONE":
+        if resolved_verdict in {"BUY", "GO"}:
+            resolved_verdict = "WATCH"
+        elif resolved_verdict == "ADD":
+            resolved_verdict = "HOLD"
+        tier = "WAIT"
+    elif resolved_zone == "IN_ZONE":
+        if resolved_verdict in {"HOLD", "WATCH", "WAIT"}:
+            resolved_verdict = "ADD" if is_holding else "BUY"
+        tier = "FULL"
+    elif resolved_zone == "NEAR_ZONE":
+        if resolved_verdict in {"HOLD", "WATCH", "WAIT"}:
+            resolved_verdict = "ADD" if is_holding else "BUY"
+        tier = "TRIAL"
+    else:
+        tier = "FULL" if resolved_verdict in {"BUY", "ADD", "GO"} else "WAIT"
+
+    return {
+        "verdict": resolved_verdict,
+        "score": None,
+        "gates": gates,
+        "priceZone": resolved_zone,
+        "priceDiffPct": price_diff_pct,
+        "gateBlocked": False,
+        "gateReasons": [],
+        "entryTier": tier,
+        "fearBypass": fear_bypass_applied,
+        "fearBypassReason": fear_bypass_reason.strip() if fear_bypass_applied else "",
+    }
+
+
 def evaluate_gate_and_tier(
     verdict: str,
     score: int | None,
@@ -386,28 +525,54 @@ def parse_action_payload(
         verdict = str(item.get("verdict", "")).upper().strip()
         if verdict in VALID_VERDICTS:
             one_liner = str(item.get("oneLiner", "")).strip()
-            breakdown = normalize_score_breakdown(item.get("scoreBreakdown"))
-            raw_score = _clamp_int(item.get("score"), 0, 100)
-            if breakdown is not None and raw_score is None:
-                raw_score = min(100, sum(breakdown.values()))
+            status_str = str(item.get("status", "")).upper().strip()
+            gates = normalize_gates(item.get("gates"))
+            price_diff_pct = _safe_float_opt(item.get("priceDiffPct"))
+            target_buy_upper = str(item.get("targetBuyUpper", "")).strip()[:40]
             raw_fear_bypass = bool(item.get("fearBypass"))
             raw_fear_reason = str(item.get("fearBypassReason", "")).strip()[:160]
-            gated = evaluate_gate_and_tier(
-                verdict,
-                raw_score,
-                breakdown,
-                fear_bypass=raw_fear_bypass,
-                fear_bypass_reason=raw_fear_reason,
-            )
+
+            if gates is not None:
+                gated = evaluate_simple_gates_and_zone(
+                    verdict=verdict,
+                    status=status_str,
+                    gates=gates,
+                    price_zone=item.get("priceZone"),
+                    price_diff_pct=price_diff_pct,
+                    fear_bypass=raw_fear_bypass,
+                    fear_bypass_reason=raw_fear_reason,
+                )
+                breakdown = None
+            else:
+                breakdown = normalize_score_breakdown(item.get("scoreBreakdown"))
+                raw_score = _clamp_int(item.get("score"), 0, 100)
+                if breakdown is not None and raw_score is None:
+                    raw_score = min(100, sum(breakdown.values()))
+                gated = evaluate_gate_and_tier(
+                    verdict,
+                    raw_score,
+                    breakdown,
+                    fear_bypass=raw_fear_bypass,
+                    fear_bypass_reason=raw_fear_reason,
+                )
+
             action_entry: dict[str, Any] = {
                 "symbol": str(item.get("symbol", "")).strip(),
-                "status": str(item.get("status", "")).upper().strip(),
+                "status": status_str,
                 "verdict": gated["verdict"],
                 "oneLiner": one_liner,
                 "gateBlocked": gated["gateBlocked"],
                 "entryTier": gated["entryTier"],
                 "fearBypass": gated["fearBypass"],
             }
+            if gates is not None:
+                action_entry["gates"] = gated["gates"]
+                if gated.get("priceZone"):
+                    action_entry["priceZone"] = gated["priceZone"]
+                if gated.get("priceDiffPct") is not None:
+                    action_entry["priceDiffPct"] = gated["priceDiffPct"]
+                if target_buy_upper:
+                    action_entry["targetBuyUpper"] = target_buy_upper
             if gated["fearBypassReason"]:
                 action_entry["fearBypassReason"] = gated["fearBypassReason"]
             if gated["gateReasons"]:

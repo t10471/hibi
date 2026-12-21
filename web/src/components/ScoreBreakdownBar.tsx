@@ -1,9 +1,14 @@
-import { ScoreBreakdown } from '../types';
+import { PriceZone, ScoreBreakdown, SimpleGates } from '../types';
 import { detectGateReasons, isFearBypassEffective, SCORE_AXES, scoreColorMeta } from '../utils/verdictMeta';
 
 interface ScoreBreakdownBarProps {
-  score?: number;
-  breakdown?: ScoreBreakdown;
+  score?: number | null;
+  breakdown?: ScoreBreakdown | null;
+  gates?: SimpleGates;
+  priceZone?: PriceZone;
+  priceDiffPct?: number;
+  targetBuyUpper?: string;
+  entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
   gateBlocked?: boolean;
   gateReasons?: string[];
   fearBypass?: boolean;
@@ -11,24 +16,166 @@ interface ScoreBreakdownBarProps {
   onOpenGuide?: () => void;
 }
 
+const PRICE_ZONE_META: Record<
+  PriceZone,
+  { label: string; bg: string; color: string; border: string }
+> = {
+  IN_ZONE: {
+    label: '🎯 買いたい金額圏内（本買い）',
+    bg: '#dcfce7',
+    color: '#166534',
+    border: '#86efac',
+  },
+  NEAR_ZONE: {
+    label: '🟡 買いたい金額の少し上（お試し/指値）',
+    bg: '#e0f2fe',
+    color: '#0369a1',
+    border: '#7dd3fc',
+  },
+  ABOVE_ZONE: {
+    label: '✋ 買いたい金額より上（押し目待ち）',
+    bg: '#f1f5f9',
+    color: '#475569',
+    border: '#cbd5e1',
+  },
+};
+
 export function ScoreBreakdownBar({
   score,
   breakdown,
+  gates,
+  priceZone,
+  priceDiffPct,
+  targetBuyUpper,
   gateBlocked,
   gateReasons,
   fearBypass,
   fearBypassReason,
   onOpenGuide,
 }: ScoreBreakdownBarProps) {
-  if (typeof score !== 'number' && !breakdown) return null;
+  // New 3-gate + price-zone model (no 100-point score)
+  if (gates) {
+    const isBlocked = Boolean(gateBlocked) || (gateReasons && gateReasons.length > 0);
+    const zoneMeta = priceZone ? PRICE_ZONE_META[priceZone] : null;
+    const diffLabel =
+      typeof priceDiffPct === 'number'
+        ? ` (${priceDiffPct >= 0 ? '+' : ''}${priceDiffPct.toFixed(1)}%${targetBuyUpper ? ` / 上限${targetBuyUpper}` : ''})`
+        : targetBuyUpper
+        ? ` (上限${targetBuyUpper})`
+        : '';
 
-  const bypassActive = isFearBypassEffective(breakdown, fearBypass);
-  const detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons, fearBypass);
+    const gateChips: { key: keyof SimpleGates; label: string }[] = [
+      { key: 'premise', label: '前提' },
+      { key: 'event', label: 'イベント' },
+      { key: 'knife', label: 'ナイフ回避' },
+    ];
+
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {isBlocked ? (
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 'bold',
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: '#fee2e2',
+                color: '#991b1b',
+                border: '1px solid #fca5a5',
+              }}
+            >
+              🚫 ゲートNG（{(gateReasons && gateReasons.length > 0 ? gateReasons : ['買い見送り']).join('・')}）
+            </span>
+          ) : zoneMeta ? (
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 'bold',
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: zoneMeta.bg,
+                color: zoneMeta.color,
+                border: `1px solid ${zoneMeta.border}`,
+              }}
+            >
+              {zoneMeta.label}
+              {diffLabel}
+            </span>
+          ) : null}
+
+          {gateChips.map((chip) => {
+            const state = gates[chip.key];
+            if (!state) return null;
+            const bypassed = chip.key === 'knife' && state === 'NG' && Boolean(fearBypass) && !isBlocked;
+            const ok = state === 'OK' || bypassed;
+            return (
+              <span
+                key={chip.key}
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: bypassed ? '#fff7ed' : ok ? '#f0fdf4' : '#fef2f2',
+                  color: bypassed ? '#c2410c' : ok ? '#15803d' : '#b91c1c',
+                  border: `1px solid ${bypassed ? '#fdba74' : ok ? '#bbf7d0' : '#fecaca'}`,
+                }}
+              >
+                {bypassed ? '🔥 ナイフ(Fear解除)' : ok ? `✅ ${chip.label}` : `🚫 ${chip.label}NG`}
+              </span>
+            );
+          })}
+
+          {fearBypass && !isBlocked && fearBypassReason && (
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                color: '#c2410c',
+              }}
+            >
+              （{fearBypassReason}）
+            </span>
+          )}
+
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenGuide();
+              }}
+              style={{
+                fontSize: 10,
+                color: '#4338ca',
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+                borderRadius: 999,
+                padding: '1px 8px',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              📖 見方ガイド →
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Legacy fallback for older 100-point reports
+  if (typeof score !== 'number' && !breakdown) return null;
+  const safeBreakdown = breakdown ?? undefined;
+
+  const bypassActive = isFearBypassEffective(safeBreakdown, fearBypass);
+  const detectedReasons = detectGateReasons(safeBreakdown, gateBlocked, gateReasons, fearBypass);
   const isBlocked = detectedReasons.length > 0;
   const rawTotal =
     typeof score === 'number'
       ? score
-      : SCORE_AXES.reduce((acc, ax) => acc + (breakdown?.[ax.key] ?? 0), 0);
+      : SCORE_AXES.reduce((acc, ax) => acc + (safeBreakdown?.[ax.key] ?? 0), 0);
   const computedTotal = isBlocked ? Math.min(rawTotal, 59) : rawTotal;
   const meta = scoreColorMeta(computedTotal, isBlocked);
   const gapToTrial = Math.max(0, 60 - computedTotal);

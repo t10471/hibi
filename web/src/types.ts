@@ -24,11 +24,20 @@ export type ActionVerdict =
   | 'ABORT';
 
 export interface ScoreBreakdown {
-  price?: number;       // 価格水準・押し目度 (0-30)
-  timing?: number;      // 時期・分割適性 (0-15)
-  technical?: number;   // 下げ止まり・チャート (0-20)
-  event?: number;       // イベント安全度 (0-15)
-  fundamental?: number; // 業績・投資前提 (0-20)
+  price?: number;       // 価格水準・押し目度 (0-30) [legacy]
+  timing?: number;      // 時期・分割適性 (0-15) [legacy]
+  technical?: number;   // 下げ止まり・チャート (0-20) [legacy]
+  event?: number;       // イベント安全度 (0-15) [legacy]
+  fundamental?: number; // 業績・投資前提 (0-20) [legacy]
+}
+
+export type GateState = 'OK' | 'NG';
+export type PriceZone = 'IN_ZONE' | 'NEAR_ZONE' | 'ABOVE_ZONE';
+
+export interface SimpleGates {
+  premise?: GateState;
+  event?: GateState;
+  knife?: GateState;
 }
 
 export interface StockScenario {
@@ -50,8 +59,12 @@ export interface StockScenario {
   latestVerdict?: ActionVerdict;
   latestVerdictReason?: string;
   latestPrice?: string;
-  latestScore?: number;
-  latestScoreBreakdown?: ScoreBreakdown;
+  latestGates?: SimpleGates;
+  latestPriceZone?: PriceZone;
+  latestPriceDiffPct?: number;
+  latestTargetBuyUpper?: string;
+  latestScore?: number | null;
+  latestScoreBreakdown?: ScoreBreakdown | null;
   latestGateBlocked?: boolean;
   latestGateReasons?: string[];
   latestEntryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
@@ -67,6 +80,10 @@ export interface StockReportVerdict {
   verdict: ActionVerdict;
   currentPrice?: string;
   oneLiner: string;
+  gates?: SimpleGates;
+  priceZone?: PriceZone;
+  priceDiffPct?: number;
+  targetBuyUpper?: string;
   score?: number;
   scoreBreakdown?: ScoreBreakdown;
   gateBlocked?: boolean;

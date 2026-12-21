@@ -56,6 +56,10 @@ object StockScenarioMapper {
             latestVerdict = data["latestVerdict"] as? String,
             latestVerdictReason = data["latestVerdictReason"] as? String,
             latestPrice = data["latestPrice"] as? String,
+            latestGates = parseSimpleGates(data["latestGates"]),
+            latestPriceZone = data["latestPriceZone"] as? String,
+            latestPriceDiffPct = (data["latestPriceDiffPct"] as? Number)?.toDouble(),
+            latestTargetBuyUpper = data["latestTargetBuyUpper"] as? String,
             latestScore = (data["latestScore"] as? Number)?.toInt(),
             latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
             latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
@@ -67,6 +71,16 @@ object StockScenarioMapper {
             createdAt = createdAt,
         )
     }.getOrNull()
+
+    fun parseSimpleGates(raw: Any?): SimpleGates? {
+        val m = raw as? Map<*, *> ?: return null
+        val gates = SimpleGates(
+            premise = (m["premise"] as? String)?.uppercase(),
+            event = (m["event"] as? String)?.uppercase(),
+            knife = (m["knife"] as? String)?.uppercase(),
+        )
+        return if (gates.premise != null || gates.event != null || gates.knife != null) gates else null
+    }
 
     fun parseScoreBreakdown(raw: Any?): ScoreBreakdown? {
         val m = raw as? Map<*, *> ?: return null

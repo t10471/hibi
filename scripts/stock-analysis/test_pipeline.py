@@ -462,6 +462,126 @@ class StockPipelineTest(unittest.TestCase):
         self.assertEqual(a["score"], 42)
         self.assertTrue(any("前提崩壊" in r for r in a["gateReasons"]))
 
+    def test_simple_three_gate_blocks_above_zone_chasing(self):
+        payload = """```json
+        {
+          "actions": [{
+            "symbol": "VRT",
+            "status": "HOLDING",
+            "verdict": "ADD",
+            "currentPrice": "$191.81 (+0.78%)",
+            "targetBuyUpper": "$178",
+            "priceDiffPct": 7.76,
+            "priceZone": "ABOVE_ZONE",
+            "gates": {"premise": "OK", "event": "OK", "knife": "OK"},
+            "oneLiner": "現在$191.81（上限$178比+7.8%）｜高値圏のため押し目待ち"
+          }]
+        }
+        ```"""
+        actions, _ = parse_action_payload(payload)
+        self.assertEqual(len(actions), 1)
+        a = actions[0]
+        self.assertEqual(a["verdict"], "HOLD")
+        self.assertFalse(a["gateBlocked"])
+        self.assertEqual(a["entryTier"], "WAIT")
+        self.assertEqual(a["priceZone"], "ABOVE_ZONE")
+        self.assertNotIn("score", a)
+
+    def test_simple_three_gate_allows_in_zone_full_and_near_zone_trial(self):
+        payload = """```json
+        {
+          "actions": [
+            {
+              "symbol": "ISRG",
+              "status": "HOLDING",
+              "verdict": "HOLD",
+              "targetBuyUpper": "$405",
+              "priceDiffPct": -1.2,
+              "priceZone": "IN_ZONE",
+              "gates": {"premise": "OK", "event": "OK", "knife": "OK"},
+              "oneLiner": "買いたい金額圏内で下げ止まり確認"
+            },
+            {
+              "symbol": "6506",
+              "status": "WATCH",
+              "verdict": "BUY",
+              "targetBuyUpper": "4,000円",
+              "priceDiffPct": 1.8,
+              "priceZone": "NEAR_ZONE",
+              "gates": {"premise": "OK", "event": "OK", "knife": "OK"},
+              "oneLiner": "上限+1.8%でお試し圏"
+            }
+          ]
+        }
+        ```"""
+        actions, _ = parse_action_payload(payload)
+        self.assertEqual(actions[0]["verdict"], "ADD")
+        self.assertEqual(actions[0]["entryTier"], "FULL")
+        self.assertEqual(actions[1]["verdict"], "BUY")
+        self.assertEqual(actions[1]["entryTier"], "TRIAL")
+
+    def test_simple_three_gate_blocks_falling_knife_and_premise(self):
+        payload = """```json
+        {
+          "actions": [
+            {
+              "symbol": "TEM",
+              "status": "HOLDING",
+              "verdict": "ADD",
+              "targetBuyUpper": "$60",
+              "priceDiffPct": -5.0,
+              "priceZone": "IN_ZONE",
+              "gates": {"premise": "OK", "event": "OK", "knife": "NG"},
+              "oneLiner": "急落中で下げ止まり未確認"
+            },
+            {
+              "symbol": "BAD",
+              "status": "HOLDING",
+              "verdict": "HOLD",
+              "targetBuyUpper": "$50",
+              "priceDiffPct": -10.0,
+              "priceZone": "IN_ZONE",
+              "gates": {"premise": "NG", "event": "OK", "knife": "OK"},
+              "oneLiner": "下方修正で前提崩壊"
+            }
+          ]
+        }
+        ```"""
+        actions, _ = parse_action_payload(payload)
+        self.assertEqual(actions[0]["verdict"], "HOLD")
+        self.assertTrue(actions[0]["gateBlocked"])
+        self.assertEqual(actions[0]["entryTier"], "BLOCKED")
+        self.assertEqual(actions[1]["verdict"], "SELL")
+        self.assertTrue(actions[1]["gateBlocked"])
+
+    def test_market_data_classify_and_knife_analysis(self):
+        from market_data import analyze_ohlcv_rows, classify_market, to_yfinance_ticker
+
+        self.assertEqual(classify_market("6506", "TYO"), "jp")
+        self.assertEqual(classify_market("581A", "TYO"), "jp")
+        self.assertEqual(classify_market("ISRG", "NASDAQ"), "us")
+        self.assertEqual(to_yfinance_ticker("581A", "TYO"), "581A.T")
+        self.assertEqual(to_yfinance_ticker("VRT", "NYSE"), "VRT")
+
+        # Falling knife: heavy drop making a new low on high volume
+        knife_rows = [
+            {"date": f"2026-12-{i:02d}", "open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0, "volume": 1000.0}
+            for i in range(1, 7)
+        ] + [
+            {"date": "2026-12-07", "open": 99.0, "high": 99.5, "low": 92.0, "close": 92.5, "volume": 2500.0},
+        ]
+        snap_knife = analyze_ohlcv_rows(knife_rows, currency="USD")
+        self.assertEqual(snap_knife["knifeStatus"], "FALLING_KNIFE")
+
+        # Stabilized: 2 consecutive days holding above low with bullish close
+        stab_rows = knife_rows + [
+            {"date": "2026-12-08", "open": 93.0, "high": 95.0, "low": 92.5, "close": 94.5, "volume": 1200.0},
+            {"date": "2026-12-09", "open": 94.0, "high": 96.0, "low": 93.5, "close": 95.5, "volume": 900.0},
+        ]
+        snap_stab = analyze_ohlcv_rows(stab_rows, currency="USD")
+        self.assertEqual(snap_stab["knifeStatus"], "STABILIZED")
+        self.assertGreaterEqual(snap_stab["noNewLowDays"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -361,7 +361,7 @@ private fun StockReportCard(
                         }
                     }
                 }
-                if (report.verdicts.any { it.score != null || it.scoreBreakdown != null }) {
+                if (report.verdicts.any { it.gates != null || it.score != null || it.scoreBreakdown != null }) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = Color(0xFFEEF2FF),
@@ -433,6 +433,10 @@ private fun StockReportCard(
                                         ScoreBreakdownView(
                                             score = v.score,
                                             breakdown = v.scoreBreakdown,
+                                            gates = v.gates,
+                                            priceZone = v.priceZone,
+                                            priceDiffPct = v.priceDiffPct,
+                                            targetBuyUpper = v.targetBuyUpper,
                                             gateBlocked = v.gateBlocked,
                                             gateReasons = v.gateReasons,
                                             fearBypass = v.fearBypass,
@@ -475,6 +479,10 @@ private fun StockReportCard(
                             ScoreBreakdownView(
                                 score = v.score,
                                 breakdown = v.scoreBreakdown,
+                                gates = v.gates,
+                                priceZone = v.priceZone,
+                                priceDiffPct = v.priceDiffPct,
+                                targetBuyUpper = v.targetBuyUpper,
                                 gateBlocked = v.gateBlocked,
                                 gateReasons = v.gateReasons,
                                 fearBypass = v.fearBypass,

@@ -269,7 +269,7 @@ internal fun StockScenarioCard(
                     }
                 }
             }
-            if (verdictMeta != null || verdictReason != null || scenario.latestScore != null || scenario.latestScoreBreakdown != null) {
+            if (verdictMeta != null || verdictReason != null || scenario.latestGates != null || scenario.latestScore != null || scenario.latestScoreBreakdown != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -300,6 +300,10 @@ internal fun StockScenarioCard(
                         ScoreBreakdownView(
                             score = scenario.latestScore,
                             breakdown = scenario.latestScoreBreakdown,
+                            gates = scenario.latestGates,
+                            priceZone = scenario.latestPriceZone,
+                            priceDiffPct = scenario.latestPriceDiffPct,
+                            targetBuyUpper = scenario.latestTargetBuyUpper,
                             gateBlocked = scenario.latestGateBlocked,
                             gateReasons = scenario.latestGateReasons,
                             fearBypass = scenario.latestFearBypass,

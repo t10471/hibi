@@ -150,12 +150,13 @@ export function detectGateReasons(
 export function isFullBuyOpportunity(sc: StockScenario): boolean {
   if (effectiveStatus(sc) === 'ARCHIVED') return false;
   const gateReasons = detectGateReasons(
-    sc.latestScoreBreakdown,
+    sc.latestScoreBreakdown ?? undefined,
     sc.latestGateBlocked,
     sc.latestGateReasons,
     sc.latestFearBypass,
   );
   if (gateReasons.length > 0) return false;
+  if (sc.latestGates) return sc.latestEntryTier === 'FULL';
   if (typeof sc.latestScore === 'number') return sc.latestScore >= 70;
   if (sc.latestEntryTier === 'FULL') return true;
   const v = (sc.latestVerdict || '').toUpperCase();
@@ -165,12 +166,15 @@ export function isFullBuyOpportunity(sc: StockScenario): boolean {
 export function isBuyOpportunity(sc: StockScenario): boolean {
   if (effectiveStatus(sc) === 'ARCHIVED') return false;
   const gateReasons = detectGateReasons(
-    sc.latestScoreBreakdown,
+    sc.latestScoreBreakdown ?? undefined,
     sc.latestGateBlocked,
     sc.latestGateReasons,
     sc.latestFearBypass,
   );
   if (gateReasons.length > 0) return false;
+  if (sc.latestGates) {
+    return sc.latestEntryTier === 'FULL' || sc.latestEntryTier === 'TRIAL';
+  }
   const v = (sc.latestVerdict || '').toUpperCase();
   if (v === 'BUY' || v === 'ADD' || v === 'GO') return true;
   if (typeof sc.latestScore === 'number' && sc.latestScore >= 60) return true;

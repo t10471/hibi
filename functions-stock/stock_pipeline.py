@@ -100,14 +100,17 @@ def run_daily(
     db: Any,
     action_gemini: GeminiClient,
     usd_to_jpy: float = DEFAULT_USD_TO_JPY,
+    market_filter: str = "all",
+    include_market_data: bool = True,
 ) -> None:
-    """Single-call weekday morning check for HOLDING/WATCH verdicts and schedule updates."""
+    """Market-aware daily check using 3 exclusion gates + target buy price zone (no 100-pt score)."""
     now = now_jst()
     date_str = now.strftime("%Y-%m-%d")
     ts_label = now.strftime("%Y年%m月%d日 (%a) %H:%M JST")
     utc_now = dt.datetime.now(dt.timezone.utc).isoformat()
+    mkt = (market_filter or "all").lower().strip()
 
-    ctx = load_active_scenarios(db)
+    ctx = load_active_scenarios(db, market_filter=mkt, include_market_data=include_market_data)
     active_count: int = ctx["active_count"]
     holding_lines: list[str] = ctx["holding_lines"]
     watch_lines: list[str] = ctx["watch_lines"]
@@ -119,10 +122,12 @@ def run_daily(
     symbol_to_growth_scenario: dict[str, str] = ctx.get("symbol_to_growth_scenario", {})
 
     if active_count == 0:
-        print("[INFO] No active HOLDING/WATCH scenarios; skipping daily action check.")
+        print(f"[INFO] No active HOLDING/WATCH scenarios for market={mkt}; skipping daily action check.")
         return
 
-    print(f"[INFO] Running daily portfolio action check (holding={len(holding_lines)}, watch={len(watch_lines)})...")
+    print(
+        f"[INFO] Running daily portfolio action check (market={mkt}, holding={len(holding_lines)}, watch={len(watch_lines)})..."
+    )
     gatekeeper_skill = load_skill_prompt("stock-risk-gatekeeper")
     knowledge_text, _ = load_active_knowledge(db)
     knowledge_section = (
@@ -132,53 +137,51 @@ def run_daily(
     )
     channel_briefs = load_recent_channel_briefs(db, max_age_hours=72)
     channel_section = (
-        "## 参考YouTubeチャンネルの最新解説（後田泰孝のマーケット解説・積極照合対象）\n"
-        "※以下の要約に含まれる『✅ 前向き評価・追い風』『⚠️ 非推奨・ボラ大・警戒（Watch除外）』を保有・Watch銘柄と必ず照合し、一次情報（決算・株価・ニュース）で裏取りできたセクター追い風・逆風は `fundamental` / `event` の加点・減点（±1〜3点目安）および `oneLiner` に反映してください。\n"
-        "※『⚠️ 非推奨・ボラ大・警戒』に挙げられた銘柄・テーマは買い推奨の根拠にせず、未保有Watchなら `DROP`、保有中なら前提毀損の有無を厳格に再点検してください。\n"
+        "## 参考YouTubeチャンネルの最新解説（補助参考・警戒テーマ確認用）\n"
+        "※あくまで補助参考です。一次情報（決算・ニュース・yfinance確定データ）を最優先し、YouTubeの言及だけで買い推奨や後付けシナリオを作らないこと。\n"
+        "※『⚠️ 非推奨・ボラ大・警戒』に該当する銘柄は、一次情報で前提毀損の有無を慎重に点検してください。\n"
         f"{channel_briefs}\n\n"
         if channel_briefs
         else ""
     )
 
-    holdings_section = "\n\n".join(holding_lines) if holding_lines else "（現在、保有中として登録された銘柄はありません）"
-    watch_section = "\n\n".join(watch_lines) if watch_lines else "（現在、注目中として登録された未保有銘柄はありません）"
+    holdings_section = "\n\n".join(holding_lines) if holding_lines else "（現在、対象市場に保有中銘柄はありません）"
+    watch_section = "\n\n".join(watch_lines) if watch_lines else "（現在、対象市場に注目中銘柄はありません）"
+
+    market_scope_label = {
+        "jp": "日本株（東証・日本相場前チェック）",
+        "us": "米国株（NYSE/NASDAQ・米国相場前チェック）",
+    }.get(mkt, "日米全市場")
 
     action_prompt = (
-        f"本日の基準日時: {ts_label}\n\n"
-        "Web検索で最新の市場環境（日米指数・長期金利・ドル円・直近重要イベント）と各登録銘柄の最新株価・材料を確認し、"
-        "「保有中の買い増し/利確/撤退売り判断」と「Watch銘柄の買い時/継続/除外提案」を判定してください。\n"
-        "※本ジョブでは新規候補の発掘は不要です（週次レポートで実施します）。\n\n"
+        f"本日の基準日時: {ts_label}\n"
+        f"対象市場セッション: {market_scope_label}\n\n"
+        "各銘柄に付与された【yfinance確定データ】を最優先の一次数値（確定終値・移動平均線・RSI・出来高・直近安値・時間外気配）として採用し、"
+        "Web検索では最新の決算・ガイダンス・悪材料・3営業日以内の個別イベント（および米国相場前なら当日プレマーケットのニュース）を確認して、"
+        "「保有中の買い増し/保有/縮小/撤退」と「Watch銘柄の購入開始/監視継続/除外提案」を判定してください。\n"
+        "※本ジョブでは新規候補の発掘は不要です（週次レポートで実施します）。\n"
+        "※100点スコア制は廃止しました。点数は計算・出力せず、以下の『3つの除外ゲート × 買いたい金額との比較』のみで判定してください。\n\n"
         f"{knowledge_section}"
         f"{channel_section}"
-        f"## 1. 💼 保有中銘柄（すでに購入済み → 買い増し ADD / 保有継続 HOLD / 一部利確・縮小 TRIM / 撤退売り推奨 SELL を判定）\n{holdings_section}\n\n"
-        f"## 2. 👀 注目中（WATCH）銘柄（未保有 → 購入開始 BUY / 監視継続 WATCH / 除外提案 DROP を判定）\n{watch_section}\n\n"
-        "## 出力ルール\n"
-        "- 0) 冒頭に『本日の地合いサマリー（日米指数・金利・為替・直近イベント）』を3〜5行で簡潔にまとめてください（参考YouTubeチャンネル情報がある場合は、裏取りできた論点や注意点を1行添えてください）。\n"
-        "- 1) 保有中銘柄ごとに最新株価・前提条件を確認し、次の4段階で判定してください。すでに保有中の銘柄を「未購入」と誤認しないでください：\n"
-        "  - `ADD`: 買い増し好機（ゲート通過またはFearバイパス成立、かつ60点以上）\n"
-        "  - `HOLD`: 投資前提は維持されており静観保有\n"
-        "  - `TRIM`: 目標株価到達・過熱による一部利確、または軽微な逆風によるポジション縮小検討\n"
-        "  - `SELL`: **🚨 撤退売り推奨**（ガイダンス下方修正・業績悪化によるシナリオ想定外・投資前提崩壊 `fundamental <= 10`、構造的なセクター逆風転換、または設定した撤退ライン割れなど、保有継続の根拠が崩れた場合。単なる地合い連れ安では `SELL` にしないこと）\n"
-        "- 2) 注目中（WATCH）銘柄ごとに `BUY`（初回買い好機）/ `WATCH`（監視継続）/ `DROP`（除外提案）を判定してください。※除外の最終実行は人間が行うため、**①投資前提の崩壊** または **②未保有のままセクターローテーションによる構造的逆風入り（YouTube解説の警戒テーマ＋一次データ裏取り）** が見られる場合に根拠を添えて『除外提案 (`DROP`)』を出してください。\n"
-        "- 3) **事前ゲート判定 ＋ 5軸定量採点（合計100点・隙間なし連続レンジ、1回目・2回目以降とも同じ基準）**:\n"
-        "  - **【事前ゲート（即見送り条件）】**: ①`premise/fundamental <= 10`（ガイダンス下方修正・業績悪化で前提崩壊）、②`event <= 5`（3営業日以内に個別決算・大型ロックアップ解除・増資等）、③`technical <= 9`（直近安値更新中の急落直後で下げ止まり未確認）の **いずれか1つでも該当する場合は合計点にかかわらず無条件で買い見送り（`WATCH` / `HOLD`、前提崩壊時は未保有 `DROP`・保有中 `SELL`）とし、合計点は上限59点に抑えること**。\n"
-        "  - **【例外：Extreme Fear 連れ安バイパス（③チャートゲートのみ解除可）】**: 次の **4条件をすべて満たす場合のみ**、③`technical <= 9` のゲートNGを解除し、下げ止まり前でも逆張り買い（70点以上で本買いフル・60〜69点でお試し買い）を許可する（`fearBypass: true` と `fearBypassReason` を設定。①前提崩壊と②個別イベント直前は絶対にバイパス不可）：\n"
-        "    1. 市場全体が **Extreme Fear（CNN Fear & Greed Index 25以下、または市場全体のリスクオフ急落）** である\n"
-        "    2. **Fearの原因（マクロ金利・関税・指数売り・別セクター発ショック等）が明確に特定でき、対象企業のビジネスモデル・業績見通しに悪影響がない（非連動の連れ安）**\n"
-        "    3. **`fundamental` が 16〜20点（高い点）** で投資前提に一点の曇りもない\n"
-        "    4. **`price` が 24〜30点（目標買値以下）** まで割安に下落している\n"
-        "    ※バイパス成立時、未保有（第1回）は予定時期より前倒しでも `timing` は最低9点以上を許容する（2回目以降の連続ナンピン防止＝前回購入から7日未満は0〜8点のまま維持）。`technical` の点数自体は0〜9点のまま正直に採点する。\n"
-        "  - **【5軸配点】**:\n"
-        "    - `price` (0〜30点): 目標買値以下 `24〜30` / +0.1%〜+3.0%以内 `18〜23` / +3.0%超 `0〜17`\n"
-        "    - `timing` (0〜15点・純粋な時間分散とスケジュールのみ。価格やチャート過熱感は入れない): 予定時期到達＋前回購入から14日以上経過 `12〜15` / 予定1〜7日前または前回7〜13日（またはFearバイパス時の第1回前倒し） `9〜11` / 8日以上前のフライングまたは前回7日未満 `0〜8`\n"
-        "    - `technical` (0〜20点): 5日線(5DMA)上抜け＋3営業日以上安値維持・陽線 `15〜20` / 5DMA付近もみ合い・直近2〜3日安値更新なし `10〜14` / 直近安値更新中の急落 `0〜9`（※ゲート対象、Extreme Fear 連れ安バイパス成立時のみ解除）\n"
-        "    - `event` (0〜15点・定例マクロのみでは過度減点しない): 7営業日以内に個別イベントなし `12〜15` / 4〜7営業日後に個別イベントまたは1〜2週先にFOMC・雇用統計等 `6〜11` / 3営業日以内に個別決算・解除等 `0〜5`（※ゲート対象・バイパス不可）\n"
-        "    - `fundamental` (0〜20点): 増収増益・予想上振れ＋前提維持 `16〜20` / おおむね維持＋軽微な懸念混在 `11〜15` / 下方修正・業績悪化で前提崩壊 `0〜10`（※ゲート対象・バイパス不可）\n"
-        "  - **【エントリー合格ライン（ゲート全通過またはFearバイパス成立時）】**: **70〜100点＝本買い好機 (`BUY` / `ADD`)**、**60〜69点＝お試し買い・少額打診 (`BUY` / `ADD`)**、**59点以下＝待機 (`WATCH` / `HOLD`)**。\n"
-        "- 4) 各銘柄の `oneLiner` は **『総合XX点｜現在株価と、あと何点・どの指標／価格で次段階（お試し60点・本買い70点）に届くか（またはゲートNG理由）』** を1〜2文で書いてください。\n"
-        "- 5) 『⚠️ スケジュール未整備』と付記されている銘柄（`DROP` 以外）や、最新株価に対して水準や日程が大幅に乖離している銘柄のみ、JSON内の `updatedSteps` に **具体的な時期・`notifyDate` (`YYYY-MM-DD`, 本日以降)・価格条件入りの未購入ステップ（2回分）** を入れてください（すでに適切なスケジュールがある銘柄は `updatedSteps` を省略してJSONサイズを抑えてください）。\n"
-        "- 6) 『目標株価・成長シナリオ: ⚠️ 未設定』の銘柄は、JSON内に `targetPrice`（中長期2〜3年の目標株価と現在値比アップサイド%、例: `$540〜$600 (+30% / 2〜3年)`）と `growthScenario`（何がどう伸びて目標株価に届くかの1〜2文の成長筋書き）を必ず補完出力してください。\n"
-        "- ※本文は冗長な長文を避け、「本日の地合いサマリー」＋「全銘柄サマリー表（総合点・5軸内訳 価/時/チ/イ/前・判定・一言結論）」＋「BUY / ADD / スコア65点以上の注目銘柄の補足（各2〜3行）」で簡潔にまとめ、末尾の ```json ... ``` ブロックを途中で切らさず必ず閉じてください。Markdownテーブルは行間に空行を入れないでください。\n\n"
+        f"## 1. 💼 保有中銘柄（ADD / HOLD / TRIM / SELL を判定）\n{holdings_section}\n\n"
+        f"## 2. 👀 注目中（WATCH）銘柄（BUY / WATCH / DROP を判定）\n{watch_section}\n\n"
+        "## 出力ルール（3ゲート × 買いたい金額）\n"
+        "- 0) 冒頭に『本日の地合いサマリー（日米指数・金利・為替・直近イベント）』を3〜4行で簡潔にまとめてください。\n"
+        "- 1) **【第1段階：3つの除外ゲート（各 OK / NG）】** いずれか1つでも `NG` なら無条件で買わない：\n"
+        "  - `premise`（前提ゲート・バイパス不可）: 業績悪化・通期ガイダンス下方修正・不祥事等で当初シナリオ崩壊なら `NG`（保有中=`SELL` / 未保有=`DROP`）。維持なら `OK`。\n"
+        "  - `event`（イベントゲート・バイパス不可）: **3営業日以内**に個別決算・大型ロックアップ解除・公募増資等があるなら `NG`（`HOLD` / `WATCH`）。FOMC・CPI・雇用統計等の定例マクロのみでは `NG` にしない。\n"
+        "  - `knife`（落ちるナイフゲート）: 直近安値を割り込み大陰線や出来高急増で続落中なら `NG`（`HOLD` / `WATCH`）。**5日線完全上抜けは待たず**、「2営業日連続の安値不更新」「長い下ヒゲ・ハラミ足・安値不更新の陽線」「出来高減少（売り枯れ）」「RSI(14)上向き反転」のいずれかを確認できれば `OK`（解除）とする。\n"
+        "    - 例外（Extreme Fear 連れ安バイパス）: 市場全体が Extreme Fear（Fear & Greed 25以下等のパニック売り）かつ対象企業の業績に無関係な連れ安で、`premise=OK`・`event=OK`・`priceZone=IN_ZONE` の場合のみ `knife=NG` を解除可（`fearBypass: true`）。\n"
+        "- 2) **【第2段階：買いたい金額との比較（3ゲート全通過時）】** 対象銘柄の次回未購入ステップの押し目上限（未設定なら狙い目上限）を `targetBuyUpper` とし、現在株価との乖離率 `priceDiffPct`（%）だけで決定する：\n"
+        "  - `IN_ZONE`（`priceDiffPct <= 0.0`：買いたい金額以下）→ **`BUY` / `ADD`**（本買い・予定枠フル）\n"
+        "  - `NEAR_ZONE`（`0.0 < priceDiffPct <= 3.0`：買いたい金額の少し上）→ **`BUY` / `ADD`**（お試し・少額／指値引き付け）\n"
+        "  - `ABOVE_ZONE`（`priceDiffPct > 3.0`：買いたい金額より明らかに上）→ **`HOLD` / `WATCH`**（高値追いしない・押し目待ち）\n"
+        "  - ※保有中の過熱・目標株価到達による一部利確は `TRIM`。\n"
+        "  - ※前回購入からの経過日数（時間分散）はゲートで弾かず、必要なら `oneLiner` に参考情報として添えるだけにする。\n"
+        "- 3) 各銘柄の `oneLiner` は **『現在株価（買いたい金額上限比 ±X.X%）｜3ゲート状態と具体的な次アクション』** を1〜2文で簡潔に書いてください。\n"
+        "- 4) **ステップ条件の厳守**: `updatedSteps` は『⚠️ スケジュール未整備』の銘柄のみ出力し、**既存の買いたい金額（押し目帯）を「50DMA突破」「高値ブレイク」などの順張り条件で勝手に吊り上げないこと**。\n"
+        "- 5) 『目標株価・成長シナリオ: ⚠️ 未設定』の銘柄のみ `targetPrice` と `growthScenario` を補完してください。\n"
+        "- ※本文は「本日の地合いサマリー」＋「全銘柄サマリー表（現在値・買いたい金額比・3ゲート 前/イ/ナ・判定・一言結論）」＋「BUY / ADD / SELL / TRIM 銘柄の補足（各2行）」で簡潔にまとめ、末尾の ```json ... ``` ブロックを必ず閉じてください。Markdownテーブルは行間に空行を入れないでください。\n\n"
         "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください：\n"
         "```json\n"
         "{\n"
@@ -187,18 +190,16 @@ def run_daily(
         '      "symbol": "ティッカー",\n'
         '      "status": "HOLDING または WATCH",\n'
         '      "verdict": "ADD または HOLD または TRIM または SELL または BUY または WATCH または DROP",\n'
-        '      "currentPrice": "$295.16 (+7.35%) や 2,873円 (+1.7%)",\n'
-        '      "score": 68,\n'
-        '      "scoreBreakdown": {"price": 22, "timing": 11, "technical": 12, "event": 8, "fundamental": 15},\n'
+        '      "currentPrice": "$417.49 (+1.77%) や 4,412円 (+7.85%)",\n'
+        '      "targetBuyUpper": "$405 や 4,000円",\n'
+        '      "priceDiffPct": 3.08,\n'
+        '      "priceZone": "IN_ZONE または NEAR_ZONE または ABOVE_ZONE",\n'
+        '      "gates": {"premise": "OK", "event": "OK", "knife": "OK"},\n'
         '      "fearBypass": false,\n'
         '      "fearBypassReason": "",\n'
-        '      "targetPrice": "例: $540〜$600 (+30% / 2〜3年) ※未設定銘柄のみ補完",\n'
-        '      "growthScenario": "例: 主力製品の導入加速とリカーリング収益+18%成長でEPS拡大 ※未設定銘柄のみ補完",\n'
-        '      "oneLiner": "総合68点｜現在株価〇〇 → 目標帯近辺で打診目前、あと押し目確認で70点超え",\n'
-        '      "updatedSteps": [\n'
-        '        {"step": 1, "period": "例: 2026年12月上旬（次回押し目）", "notifyDate": "YYYY-MM-DD", "ratio": "40%", "aim": "初回打診", "condition": "例: 575円以下への押し目確認"},\n'
-        '        {"step": 2, "period": "例: 2026年12月下旬〜1月（決算/会合後）", "notifyDate": "YYYY-MM-DD", "ratio": "60%", "aim": "本玉追加", "condition": "例: 555円支持線確認または利上げ通過"}\n'
-        '      ]\n'
+        '      "targetPrice": "※未設定銘柄のみ補完",\n'
+        '      "growthScenario": "※未設定銘柄のみ補完",\n'
+        '      "oneLiner": "現在$417.49（目標上限$405比+3.1%）｜3ゲート通過も高値圏のため押し目待ち（$405以下で本買い）"\n'
         '    }\n'
         "  ]\n"
         "}\n"
@@ -219,6 +220,10 @@ def run_daily(
                 "verdict",
                 "currentPrice",
                 "oneLiner",
+                "gates",
+                "priceZone",
+                "priceDiffPct",
+                "targetBuyUpper",
                 "score",
                 "scoreBreakdown",
                 "gateBlocked",
@@ -237,12 +242,19 @@ def run_daily(
     go_count = sum(1 for v in verdicts if v["verdict"] in {"BUY", "ADD", "GO"})
     sell_count = sum(1 for v in verdicts if v["verdict"] in {"SELL", "ABORT"})
     trim_count = sum(1 for v in verdicts if v["verdict"] == "TRIM")
-    db.collection("stock_reports").document(f"action_{date_str}").set(
+    report_doc_id = f"action_{date_str}_{mkt}" if mkt in ("jp", "us") else f"action_{date_str}"
+    report_title = {
+        "jp": f"🇯🇵 日本相場前チェック ({date_str})",
+        "us": f"🇺🇸 米国相場前チェック ({date_str})",
+    }.get(mkt, f"🎯 本日の売買・買い増し＆Watch入替 ({date_str})")
+
+    db.collection("stock_reports").document(report_doc_id).set(
         {
-            "id": f"action_{date_str}",
+            "id": report_doc_id,
             "type": "daily_action",
+            "marketScope": mkt,
             "date": date_str,
-            "title": f"🎯 本日の売買・買い増し＆Watch入替 ({date_str})",
+            "title": report_title,
             "content": action_clean_md,
             "verdicts": report_verdicts,
             "newWatchCandidates": extra_candidates,
@@ -272,10 +284,21 @@ def run_daily(
             }
             if symbol_to_status.get(sym_u) == "HOLDING":
                 patch["status"] = "HOLDING"
-            if "score" in v:
-                patch["latestScore"] = v["score"]
-            if "scoreBreakdown" in v:
-                patch["latestScoreBreakdown"] = v["scoreBreakdown"]
+            if "gates" in v:
+                patch["latestGates"] = v["gates"]
+                patch["latestScore"] = None
+                patch["latestScoreBreakdown"] = None
+            else:
+                if "score" in v:
+                    patch["latestScore"] = v["score"]
+                if "scoreBreakdown" in v:
+                    patch["latestScoreBreakdown"] = v["scoreBreakdown"]
+            if "priceZone" in v:
+                patch["latestPriceZone"] = v["priceZone"]
+            if "priceDiffPct" in v:
+                patch["latestPriceDiffPct"] = v["priceDiffPct"]
+            if "targetBuyUpper" in v:
+                patch["latestTargetBuyUpper"] = v["targetBuyUpper"]
             if "currentPrice" in v:
                 patch["latestPrice"] = v["currentPrice"]
             if "gateBlocked" in v:
@@ -330,15 +353,22 @@ def run_daily(
             steps_updated_count += 1
 
     print(
-        f"[OK] Saved daily action report (doc=action_{date_str}, checked={active_count}, "
+        f"[OK] Saved daily action report (doc={report_doc_id}, market={mkt}, checked={active_count}, "
         f"verdicts={len(verdicts)}, matched={matched_count}, steps_updated={steps_updated_count}, "
         f"go={go_count}, sell={sell_count}, trim={trim_count}, extra_candidates={len(extra_candidates)})."
     )
     send_go_alert_push(db, go_count, sell_count=sell_count, trim_count=trim_count)
 
 
-def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT_USD_TO_JPY) -> None:
-    """Single-call Monday weekly sector rotation & new Watch candidate discovery (medium-long term)."""
+def run_weekly(
+    db: Any,
+    weekly_gemini: GeminiClient,
+    usd_to_jpy: float = DEFAULT_USD_TO_JPY,
+    enable_self_critique: bool = True,
+) -> None:
+    """Two-pass weekly discovery with portfolio gap analysis, yfinance fact-check, and Devil's Advocate self-critique."""
+    from market_data import fetch_fundamental_snapshot, format_fundamental_snapshot_text
+
     now = now_jst()
     date_str = now.strftime("%Y-%m-%d")
     ts_label = now.strftime("%Y年%m月%d日 (%a) %H:%M JST")
@@ -347,6 +377,14 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
     ctx = load_active_scenarios(db)
     existing_symbols: list[str] = ctx["existing_symbols"]
     existing_list_text = ", ".join(existing_symbols) if existing_symbols else "なし"
+    portfolio_summary_lines: list[str] = ctx.get("portfolio_summary_lines") or []
+    portfolio_section = (
+        "## 現在の保有・Watchポートフォリオ構成（偏り・重複を必ず診断すること）\n"
+        + "\n".join(portfolio_summary_lines)
+        + "\n\n"
+        if portfolio_summary_lines
+        else ""
+    )
     knowledge_text, existing_knowledge_titles = load_active_knowledge(db)
     recent_history = load_recent_reports_summary(db, base_date=now.date())
     channel_briefs = load_recent_channel_briefs(db, max_age_hours=168, max_items=6, max_chars=2800)
@@ -357,9 +395,9 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         else ""
     )
     channel_section = (
-        "## 参考YouTubeチャンネルの解説（後田泰孝のマーケット解説・直近7日間）\n"
-        "※以下の『✅ 前向き評価・追い風』に挙げられた銘柄・テーマは、一次データ（決算・業績・バリュエーション）で裏取りし、既存保有とテーマ重複しない＆過熱していない限り、**新規Watch候補（3銘柄のうち1〜2枠）の最優先シード**として積極採用してください（採用時は要約内に『後田氏解説テーマと整合』等と明記）。\n"
-        "※反対に『⚠️ 非推奨・ボラ大・警戒（Watch除外）』に挙げられた銘柄・テーマ（値動きが激しく非推奨、下方修正・訴訟リスク等）は**新規Watch候補から厳格に除外**してください。\n"
+        "## 参考YouTubeチャンネルの解説（補助参考・マクロ観と警戒テーマの確認用）\n"
+        "※これは**補助参考のみ**です。YouTubeで言及された銘柄・テーマを優先採用したり、そこから逆算して後付けの成長シナリオを作文することを**固く禁止**します。\n"
+        "※『⚠️ 非推奨・ボラ大・警戒』に挙げられた銘柄・テーマは一次データでリスクを再点検し、原則として新規候補から除外してください。\n"
         f"{channel_briefs}\n\n"
         if channel_briefs
         else ""
@@ -382,18 +420,20 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         "対象市場: 米国株および日本株の両方 / 投資スパン: 6ヶ月〜2〜3年の中長期（押し目分割買い）\n"
         f"現在すでに登録済みの保有/Watch銘柄（重複候補は除外すること）: {existing_list_text}\n"
         f"既存のナレッジタイトル（重複作成禁止）: {existing_titles_text}\n\n"
+        f"{portfolio_section}"
         f"{knowledge_section}"
         f"{channel_section}"
         f"{history_section}"
-        "最新データを検索・確認し、短期的な値動きに振られない中長期視点で以下をまとめてください：\n"
-        "1. **マクロ環境と中長期セクター動向**: 金利・為替・業績モメンタムを踏まえた追い風セクター（2〜3業種）と逆風セクター\n"
+        "最新データを検索・確認し、短期的な値動きやYouTubeの話題に引きずられない中長期視点で以下をまとめてください：\n"
+        "1. **マクロ環境とポートフォリオ偏り診断**: 金利・為替・業績モメンタムを踏まえた追い風/逆風セクターと、現在の保有ポートフォリオに偏っているリスク・不足している成長軸を明確に診断してください。\n"
         "2. **過去提案の振り返り（該当履歴がある場合）**: 過去1〜4週間の Watch 候補や判定がその後どう推移したかを現在値で確認し、学びや反省を簡潔に整理してください。\n"
-        "3. **中長期の次期 Watch 候補（2〜3銘柄）**:\n"
-        "   - **【厳守①：既存ポートフォリオとの競合・テーマ重複を排除】**: 既存登録銘柄のティッカーだけでなく、**同業・直接競合・同一バリューチェーン／サブセクターの重複も原則除外**してください（例：すでにAI半導体・製造装置、DC電力/冷却、サイバーセキュリティ、GLP-1/医療ロボ、国内銀行・損保などを複数保有・Watchしている場合は、同じ軸の焼き直し＝AMAT・メガバンク・Eli Lilly等を出さず、ポートフォリオに**新しい成長軸**を加える銘柄を選ぶこと）。\n"
-        "   - **【厳守②：出遅れ・織り込み済みの定番株は禁止】**: 利上げ終盤の今さらメガバンクや、すでにブームが十分織り込まれ巨大化した超大型コンセンサス銘柄（例: Eli Lilly 等）の後追いは NG。**これから業績モメンタムや構造変化が本格化する「次の波（初動〜中盤）」の優良成長株・中堅〜準大型の勝ち組**を発掘してください。\n"
-        "   - 現在株価・業績モメンタム・バリュエーションに加え、`reason` には **「なぜ既存銘柄と競合しない新軸か」** と **「なぜ今がまだ遅くない（これから織り込まれる）か」** を必ず明記してください。\n"
+        "3. **中長期の次期 Watch 候補（0〜3銘柄 ※無理に枠を埋めない）**:\n"
+        "   - **【厳守①：一次データ起点の独自発掘】**: 決算（売上・EPS・FCF・ガイダンス）・参入障壁・フォワード（来期〜再来期）成長率と予想PERの一次データから独自に選んでください。YouTubeの話題から後付けでシナリオを作らないこと。\n"
+        "   - **【厳守②：既存ポートフォリオとの実質重複を排除】**: ティッカーだけでなく、同業・同一景気サイクル・同一AI設備投資チェーンの重複を排除し、ポートフォリオに新しい成長軸を加える銘柄を選ぶこと。\n"
+        "   - **【厳守③：バックミラー外挿・織り込み済み禁止】**: 過去の高成長率をそのまま将来に外挿せず、来期〜再来期のコンセンサス成長率と予想PERが本当に見合うかを確認すること。利上げ終盤のメガバンクや、テーマ先行で業績貢献が2〜3年先なのに急騰直後の銘柄はNG。\n"
+        "   - **【厳守④：基準を満たす独自候補がなければ 0〜1 銘柄でよい】**: 既存銘柄の買い増し優先と判断した場合は無理に2〜3銘柄を出さなくて構いません。\n"
         "※Markdownテーブルを書く場合は行間に空行を入れないでください。\n\n"
-        "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください（`newWatchCandidates` には必ず2〜3銘柄と `notifyDate` 付き分割 `steps` を必須出力。`learnedKnowledge` は過去の振り返りから一般化できる新しい教訓がある場合のみ 0〜2件出力してください）：\n"
+        "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください（`newWatchCandidates` は基準を満たす 0〜3銘柄、`learnedKnowledge` は新しい教訓がある場合のみ 0〜2件）：\n"
         "```json\n"
         "{\n"
         '  "newWatchCandidates": [\n'
@@ -403,12 +443,11 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         '      "name": "企業名",\n'
         '      "targetHorizon": "現在値$xxx / 狙い目$yyy〜zzz（期間目安）",\n'
         '      "targetPrice": "目標株価$aaa〜$bbb（現在値比+XX% / 2〜3年）",\n'
-        '      "growthScenario": "今後2〜3年で何がどう伸びて目標株価に到達するかの具体的な成長ドライバー・EPS/売上筋書き（1〜2文）",\n'
-        '      "reason": "中長期セクターの追い風と企業優位性の要約（1〜2行）",\n'
+        '      "growthScenario": "今後2〜3年で何がどう伸びて目標株価に到達するかの具体的な成長ドライバー・フォワードEPS/売上筋書き（1〜2文）",\n'
+        '      "reason": "既存ポートフォリオにない新軸と、フォワード予想から見た優位性の要約（1〜2行）",\n'
         '      "steps": [\n'
         '        {"step": 1, "period": "例: 2026年12月上旬（直近押し目）", "notifyDate": "YYYY-MM-DD（1〜2週間後のチェック日）", "ratio": "30%", "aim": "初回打診エントリー", "condition": "例: 現在$185→$172以下または25日線タッチ"},\n'
-        '        {"step": 2, "period": "例: 2026年12月中旬〜1月（決算・イベント通過後）", "notifyDate": "YYYY-MM-DD（次イベント目安日）", "ratio": "40%", "aim": "本玉追加", "condition": "例: $165〜$170支持確認またはガイダンス維持"},\n'
-        '        {"step": 3, "period": "例: 2027年1月〜2月（トレンド確定後）", "notifyDate": "YYYY-MM-DD（1〜2ヶ月後）", "ratio": "30%", "aim": "上昇トレンド確認後の上乗せ", "condition": "例: 直近高値ブレイク＋出来高増加"}\n'
+        '        {"step": 2, "period": "例: 2026年12月中旬〜1月（決算・イベント通過後）", "notifyDate": "YYYY-MM-DD（次イベント目安日）", "ratio": "40%", "aim": "本玉追加", "condition": "例: $165〜$170支持確認またはガイダンス維持"}\n'
         '      ]\n'
         '    }\n'
         "  ],\n"
@@ -419,13 +458,56 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
         "```"
     )
 
-    weekly_raw, weekly_meta = weekly_gemini.generate(weekly_system, weekly_prompt)
-    record_usage_to_firestore(db, weekly_meta, usd_to_jpy=usd_to_jpy)
+    draft_raw, draft_meta = weekly_gemini.generate(weekly_system, weekly_prompt)
+    record_usage_to_firestore(db, draft_meta, usd_to_jpy=usd_to_jpy)
 
-    _, weekly_candidates = parse_action_payload(weekly_raw, base_date=now.date())
-    lessons = parse_learned_knowledge(weekly_raw)
+    _, draft_candidates = parse_action_payload(draft_raw, base_date=now.date())
+
+    final_raw = draft_raw
+    final_meta = draft_meta
+
+    # Pass 2: yfinance fact-check + Devil's Advocate self-critique loop
+    if enable_self_critique and draft_candidates:
+        print(f"[INFO] Running weekly self-critique pass on {len(draft_candidates)} draft candidates...")
+        verify_lines = []
+        for cand in draft_candidates:
+            snap = fetch_fundamental_snapshot(cand["symbol"], cand.get("market", ""))
+            verify_lines.append(format_fundamental_snapshot_text(cand["symbol"], snap))
+        verify_block = "\n".join(verify_lines)
+
+        critique_system = (
+            "あなたは冷徹な投資委員会の反証アナリスト（Devil's Advocate）です。"
+            "一次案の投資提案を一切忖度せずに検証し、数値誤認・後付けシナリオ・バックミラー外挿・時間軸ズレ・ポートフォリオ重複を見抜いて、"
+            "本当に納得できる候補だけを残し、弱い候補は容赦なく却下・修正した最終版レポートとJSONを出力してください。"
+        )
+        critique_prompt = (
+            f"本日の基準日時: {ts_label}\n\n"
+            f"{portfolio_section}"
+            "## 【yfinance 機械検証データ（一次案候補の確定数値）】\n"
+            f"{verify_block}\n\n"
+            "## 一次案レポート（これから厳格に反証・精査する対象）\n"
+            f"{draft_raw}\n\n"
+            "## 自己批判・反証チェックリスト（全候補に必ず適用すること）\n"
+            "1. **数値ハルシネーション検査**: 上記 `yfinance` 確定数値（現在値・52週レンジ・予想PER・粗利率・売上成長率）と矛盾する記述が一次案にあれば即座に訂正し、前提が崩れるなら却下すること。\n"
+            "2. **後付け・ロジックすり替え検査**: YouTube解説のキーワードに飛びついて後付けで成長シナリオを作文していないか？例：銀行の理屈（逆イールド解消）を証券株に当てはめるような不正確なロジックがないか？\n"
+            "3. **バックミラー検査**: 過去の高成長率（例：直近の口座増+35%や過去の好業績）をそのまま来期に外挿していないか？Web検索で**来期〜再来期（フォワード）のコンセンサス売上・EPS成長率**を確認し、予想PERに見合うか厳しく判定すること。\n"
+            "4. **時間軸ズレ・織り込み済み検査**: テーマ（例：フィジカルAI、利上げ）は本物でも、業績に本格貢献するのが2〜3年先だったり、すでに急反発後・織り込み済みではないか？\n"
+            "5. **既存ポートフォリオとの実質重複検査**: 現在の保有株と同じ景気サイクル・AI設備投資・相場活況にリスクが偏っていないか？\n\n"
+            "## 最終出力ルール\n"
+            "- 一次案の「1. マクロ環境とポートフォリオ偏り診断」「2. 過去提案の振り返り」を活かしつつ、**「3. 🔍 自己批判・反証チェック（残した候補の反証耐性／却下した候補の理由）」** セクションを必ず追加してください。\n"
+            "- 厳格な反証に耐え抜いた候補だけを末尾JSONの `newWatchCandidates` に残してください（**0〜3銘柄。全部弱ければ 0 銘柄でOK**）。残した候補の `targetHorizon` / `targetPrice` / `growthScenario` / `reason` は必ず `yfinance` 確定数値とフォワード予想に整合するよう書き直してください。\n"
+            "- 末尾に一次案と同一スキーマの ```json ... ``` ブロックを必ず1つだけ閉じて出力してください。"
+        )
+        critique_raw, critique_meta = weekly_gemini.generate(critique_system, critique_prompt)
+        record_usage_to_firestore(db, critique_meta, usd_to_jpy=usd_to_jpy)
+        if critique_raw and critique_raw.strip():
+            final_raw = critique_raw
+            final_meta = critique_meta
+
+    _, weekly_candidates = parse_action_payload(final_raw, base_date=now.date())
+    lessons = parse_learned_knowledge(final_raw)
     k_stats = save_learned_knowledge(db, lessons) if lessons else {"added": 0, "pruned": 0}
-    weekly_clean_md = strip_verdicts_block(weekly_raw)
+    weekly_clean_md = strip_verdicts_block(final_raw)
 
     db.collection("stock_reports").document(f"weekly_{date_str}").set(
         {
@@ -435,13 +517,15 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
             "title": f"🔭 週次セクター＆次期 Watch 候補 ({date_str})",
             "content": weekly_clean_md,
             "newWatchCandidates": weekly_candidates,
-            "model": weekly_meta.get("modelVersion", ""),
+            "selfCritiqued": bool(enable_self_critique and draft_candidates),
+            "model": final_meta.get("modelVersion", ""),
             "createdAt": utc_now,
             "updatedAt": utc_now,
         }
     )
     print(
         f"[OK] Saved weekly screener report (doc=weekly_{date_str}, candidates={len(weekly_candidates)}, "
+        f"self_critiqued={bool(enable_self_critique and draft_candidates)}, "
         f"knowledge_added={k_stats['added']}, knowledge_pruned={k_stats['pruned']})."
     )
 
@@ -449,6 +533,7 @@ def run_weekly(db: Any, weekly_gemini: GeminiClient, usd_to_jpy: float = DEFAULT
 def main() -> int:
     parser = argparse.ArgumentParser(description="Hibi Stock Analysis Pipeline")
     parser.add_argument("--mode", choices=["daily", "weekly", "all"], default="daily")
+    parser.add_argument("--market", choices=["all", "jp", "us"], default="all")
     parser.add_argument("--model", default=os.environ.get("GEMINI_MODEL", ""))
     parser.add_argument("--weekly-model", "--market-model", dest="weekly_model", default=os.environ.get("GEMINI_MARKET_MODEL", DEFAULT_MARKET_MODEL))
     parser.add_argument("--action-model", default=os.environ.get("GEMINI_ACTION_MODEL", DEFAULT_ACTION_MODEL))
@@ -487,7 +572,7 @@ def main() -> int:
                 print(f"[SKIP] {reason}")
                 return 0
         action_gemini = GeminiClient(api_key=gemini_key, model=action_model, use_google_search=use_search)
-        run_daily(db, action_gemini=action_gemini, usd_to_jpy=fx_rate)
+        run_daily(db, action_gemini=action_gemini, usd_to_jpy=fx_rate, market_filter=args.market)
 
     print("[DONE] Stock analysis pipeline completed.")
     return 0

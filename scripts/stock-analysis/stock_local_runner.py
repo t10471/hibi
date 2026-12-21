@@ -154,6 +154,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--mode", choices=["daily", "weekly", "all"], default="daily")
     parser.add_argument(
+        "--market",
+        choices=["all", "jp", "us"],
+        default="all",
+        help="Target market filter for daily mode: 'jp' (Tokyo), 'us' (US), or 'all' (default: all)",
+    )
+    parser.add_argument(
         "--action-model",
         default=os.environ.get("HIBI_LOCAL_ACTION_MODEL", DEFAULT_LOCAL_ACTION_MODEL),
         help="Gemini CLI model for daily stock action check (default: gemini-4-neon)",
@@ -180,9 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     fx_rate = fetch_usd_jpy_rate()
 
     if args.dry_run:
-        ctx = load_active_scenarios(db)
+        ctx = load_active_scenarios(db, market_filter=args.market, include_market_data=False)
         print(
-            f"[DRY-RUN] mode={args.mode} active={ctx['active_count']} "
+            f"[DRY-RUN] mode={args.mode} market={args.market} active={ctx['active_count']} "
             f"(holding={len(ctx['holding_lines'])}, watch={len(ctx['watch_lines'])}) "
             f"fx={fx_rate} action_model={args.action_model} weekly_model={args.weekly_model}"
         )
@@ -190,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.mode in ("daily", "all"):
         action_client = GeminiCliClient(model=args.action_model, timeout_sec=args.timeout)
-        run_daily(db, action_client, usd_to_jpy=fx_rate)
+        run_daily(db, action_client, usd_to_jpy=fx_rate, market_filter=args.market)
 
     if args.mode in ("weekly", "all"):
         weekly_client = GeminiCliClient(model=args.weekly_model, timeout_sec=args.timeout)

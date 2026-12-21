@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hibi.data.ScoreBreakdown
+import com.example.hibi.data.SimpleGates
 import com.example.hibi.data.detectGateReasons
 
 private data class ScoreAxisSpec(
@@ -148,6 +149,10 @@ internal fun ScoringLogicCard(
 internal fun ScoreBreakdownView(
     score: Int?,
     breakdown: ScoreBreakdown?,
+    gates: SimpleGates? = null,
+    priceZone: String? = null,
+    priceDiffPct: Double? = null,
+    targetBuyUpper: String? = null,
     gateBlocked: Boolean = false,
     gateReasons: List<String> = emptyList(),
     fearBypass: Boolean = false,
@@ -155,6 +160,112 @@ internal fun ScoreBreakdownView(
     onOpenGuide: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    // New 3-gate + price-zone display (no 100-point score)
+    if (gates != null) {
+        val isBlocked = gateBlocked || gateReasons.isNotEmpty()
+        val diffSuffix = when {
+            priceDiffPct != null -> {
+                val sign = if (priceDiffPct >= 0) "+" else ""
+                val upperPart = if (!targetBuyUpper.isNullOrBlank()) " / 上限$targetBuyUpper" else ""
+                " ($sign${"%.1f".format(priceDiffPct)}%$upperPart)"
+            }
+            !targetBuyUpper.isNullOrBlank() -> " (上限$targetBuyUpper)"
+            else -> ""
+        }
+        val (zoneLabel, zoneBg, zoneFg, zoneBorder) = when (priceZone?.uppercase()) {
+            "IN_ZONE" -> listOf("🎯 買いたい金額圏内$diffSuffix", Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFF86EFAC))
+            "NEAR_ZONE" -> listOf("🟡 目標少し上・お試し$diffSuffix", Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFF7DD3FC))
+            else -> listOf("✋ 目標より上・押し目待ち$diffSuffix", Color(0xFFF1F5F9), Color(0xFF475569), Color(0xFFCBD5E1))
+        }
+
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isBlocked) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFFEE2E2),
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    ) {
+                        Text(
+                            text = "🚫 ゲートNG（${gateReasons.ifEmpty { listOf("買い見送り") }.joinToString("・")}）",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF991B1B),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = zoneBg as Color,
+                        border = BorderStroke(1.dp, zoneBorder as Color),
+                    ) {
+                        Text(
+                            text = zoneLabel as String,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = zoneFg as Color,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                listOf(
+                    Triple("前提", gates.premise, false),
+                    Triple("イベント", gates.event, false),
+                    Triple("ナイフ回避", gates.knife, true),
+                ).forEach { (label, state, isKnife) ->
+                    if (state != null) {
+                        val bypassed = isKnife && state == "NG" && fearBypass && !isBlocked
+                        val ok = state == "OK" || bypassed
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = when {
+                                bypassed -> Color(0xFFFFF7ED)
+                                ok -> Color(0xFFF0FDF4)
+                                else -> Color(0xFFFEF2F2)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    bypassed -> Color(0xFFFDBA74)
+                                    ok -> Color(0xFFBBF7D0)
+                                    else -> Color(0xFFFECACA)
+                                },
+                            ),
+                        ) {
+                            Text(
+                                text = when {
+                                    bypassed -> "🔥 ナイフ(Fear解除)"
+                                    ok -> "✅ $label"
+                                    else -> "🚫 ${label}NG"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    bypassed -> Color(0xFFC2410C)
+                                    ok -> Color(0xFF15803D)
+                                    else -> Color(0xFFB91C1C)
+                                },
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     if (score == null && breakdown == null) return
     val bypassActive = com.example.hibi.data.isFearBypassEffective(breakdown, fearBypass)
     val detectedReasons = detectGateReasons(breakdown, gateBlocked, gateReasons, fearBypass)

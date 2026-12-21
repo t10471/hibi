@@ -263,7 +263,7 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                             border: '1px solid #cbd5e1',
                           }}
                         >
-                          ⏳ 次回朝AI分析待ち (08:17に現在値・買い時判定)
+                          ⏳ 次回AI分析待ち (08:15日本 / 22:00米国に判定)
                         </span>
                       ) : null}
                     </h3>
@@ -304,7 +304,7 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                         );
                       })()}
                     </div>
-                    {(sc.latestVerdictReason || typeof sc.latestScore === 'number' || sc.latestScoreBreakdown) && (
+                    {(sc.latestVerdictReason || sc.latestGates || typeof sc.latestScore === 'number' || sc.latestScoreBreakdown) && (
                       <div
                         style={{
                           fontSize: 12,
@@ -323,6 +323,11 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                         <ScoreBreakdownBar
                           score={sc.latestScore}
                           breakdown={sc.latestScoreBreakdown}
+                          gates={sc.latestGates}
+                          priceZone={sc.latestPriceZone}
+                          priceDiffPct={sc.latestPriceDiffPct}
+                          targetBuyUpper={sc.latestTargetBuyUpper}
+                          entryTier={sc.latestEntryTier}
                           gateBlocked={sc.latestGateBlocked}
                           gateReasons={sc.latestGateReasons}
                           fearBypass={sc.latestFearBypass}

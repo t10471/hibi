@@ -297,18 +297,33 @@ def send_go_alert_push(
     )
 
 
-def load_active_scenarios(db: Any) -> dict[str, Any]:
-    """Load and classify active (non-ARCHIVED) scenarios from Firestore."""
+def load_active_scenarios(
+    db: Any,
+    market_filter: str = "all",
+    include_market_data: bool = False,
+) -> dict[str, Any]:
+    """Load and classify active (non-ARCHIVED) scenarios from Firestore.
+
+    Args:
+        market_filter: 'all', 'jp' (Tokyo equities), or 'us' (US/non-JP equities).
+        include_market_data: When True, fetch deterministic daily OHLCV/RSI/knife
+            snapshots via yfinance and inject them into each scenario's prompt block.
+    """
+    from market_data import classify_market, fetch_daily_snapshot, format_daily_snapshot_text
+
+    mkt_filter = (market_filter or "all").lower().strip()
     scenario_docs = list(db.collection("stock_scenarios").stream())
     holding_lines: list[str] = []
     watch_lines: list[str] = []
     existing_symbols: list[str] = []
+    portfolio_summary_lines: list[str] = []
     symbol_to_doc_ref: dict[str, Any] = {}
     symbol_to_existing_steps: dict[str, list[dict[str, Any]]] = {}
     symbol_to_horizon: dict[str, str] = {}
     symbol_to_status: dict[str, str] = {}
     symbol_to_target_price: dict[str, str] = {}
     symbol_to_growth_scenario: dict[str, str] = {}
+    symbol_to_snapshot: dict[str, dict[str, Any]] = {}
     active_count = 0
 
     for doc in scenario_docs:
@@ -316,7 +331,6 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         st = effective_scenario_status(d)
         if st == "ARCHIVED":
             continue
-        active_count += 1
         symbol = str(d.get("symbol", "")).strip()
         market = str(d.get("market", "")).strip()
         name = str(d.get("name", "")).strip()
@@ -326,6 +340,21 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         raw_steps = [s for s in (d.get("steps") or []) if isinstance(s, dict)]
         target_price = str(d.get("targetPrice", "")).strip()
         growth_scenario = str(d.get("growthScenario", "")).strip()
+
+        # Always collect full portfolio list for weekly duplicate/balance checks
+        if symbol:
+            existing_symbols.append(f"{name} ({symbol}:{market}) [{st}]")
+            pos_info = f" ({holding_qty} / 平均{average_cost})" if (holding_qty or average_cost) else ""
+            summary_short = str(d.get("summary") or "").strip().replace("\n", " ")[:90]
+            portfolio_summary_lines.append(
+                f"- [{st}] {name} ({symbol}:{market}){pos_info}: {summary_short}"
+            )
+
+        if mkt_filter in ("jp", "us") and classify_market(symbol, market) != mkt_filter:
+            continue
+
+        active_count += 1
+        snap_text = ""
         if symbol:
             sym_key = normalize_symbol_key(symbol)
             symbol_to_doc_ref[sym_key] = doc.reference
@@ -334,7 +363,13 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
             symbol_to_status[sym_key] = st
             symbol_to_target_price[sym_key] = target_price
             symbol_to_growth_scenario[sym_key] = growth_scenario
-            existing_symbols.append(f"{name} ({symbol}:{market}) [{st}]")
+            if include_market_data:
+                snap = fetch_daily_snapshot(symbol, market)
+                if snap:
+                    symbol_to_snapshot[sym_key] = snap
+                    snap_text = format_daily_snapshot_text(snap) + "\n"
+                else:
+                    snap_text = "- 【yfinance確定データ】 取得不可（Web検索で最新株価・直近安値・出来高を確認すること）\n"
 
         steps_desc = []
         for s in raw_steps:
@@ -367,6 +402,7 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         )
         entry = (
             f"### {name} ({symbol}:{market}) [ステータス: {st}]\n"
+            + snap_text
             + holding_line
             + schedule_note
             + missing_thesis_note
@@ -383,12 +419,14 @@ def load_active_scenarios(db: Any) -> dict[str, Any]:
         "holding_lines": holding_lines,
         "watch_lines": watch_lines,
         "existing_symbols": existing_symbols,
+        "portfolio_summary_lines": portfolio_summary_lines,
         "symbol_to_doc_ref": symbol_to_doc_ref,
         "symbol_to_existing_steps": symbol_to_existing_steps,
         "symbol_to_horizon": symbol_to_horizon,
         "symbol_to_status": symbol_to_status,
         "symbol_to_target_price": symbol_to_target_price,
         "symbol_to_growth_scenario": symbol_to_growth_scenario,
+        "symbol_to_snapshot": symbol_to_snapshot,
         "active_count": active_count,
     }
 

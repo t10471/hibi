@@ -33,6 +33,13 @@ data class ScoreBreakdown(
  * 投資シナリオ全体
  */
 @Serializable
+data class SimpleGates(
+    val premise: String? = null,
+    val event: String? = null,
+    val knife: String? = null,
+)
+
+@Serializable
 data class StockScenario(
     val id: String,
     val symbol: String,              // 例: "NFLX", "7203"
@@ -52,6 +59,10 @@ data class StockScenario(
     val latestVerdict: String? = null,
     val latestVerdictReason: String? = null,
     val latestPrice: String? = null,
+    val latestGates: SimpleGates? = null,
+    val latestPriceZone: String? = null,
+    val latestPriceDiffPct: Double? = null,
+    val latestTargetBuyUpper: String? = null,
     val latestScore: Int? = null,
     val latestScoreBreakdown: ScoreBreakdown? = null,
     val latestGateBlocked: Boolean = false,
@@ -113,6 +124,10 @@ data class StockReportVerdict(
     val verdict: String = "WAIT",
     val currentPrice: String = "",
     val oneLiner: String = "",
+    val gates: SimpleGates? = null,
+    val priceZone: String? = null,
+    val priceDiffPct: Double? = null,
+    val targetBuyUpper: String? = null,
     val score: Int? = null,
     val scoreBreakdown: ScoreBreakdown? = null,
     val gateBlocked: Boolean = false,
