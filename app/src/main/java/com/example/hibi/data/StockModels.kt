@@ -292,3 +292,20 @@ data class StockAutomationSettings(
     val monthlyBudgetJpy: Long = 1000L,
     val updatedAt: String = "",
 )
+
+@Serializable
+data class StockChannelBrief(
+    val id: String = "",
+    val videoId: String = "",
+    val channelName: String = "",
+    val title: String = "",
+    val url: String = "",
+    val published: String = "",
+    val updatedAt: String = "",
+    val sourceKind: String = "",
+    val transcriptChars: Int = 0,
+    val marketMood: String = "",
+    val summary: String = "",
+    val positiveThemesOrStocks: List<String> = emptyList(),
+    val cautionOrAvoidStocks: List<String> = emptyList(),
+)

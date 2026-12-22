@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.hibi.data.HibiRepository
 import com.example.hibi.data.NewWatchCandidate
 import com.example.hibi.data.StockAutomationSettings
+import com.example.hibi.data.StockChannelBrief
 import com.example.hibi.data.StockFirestoreDataSource
 import com.example.hibi.data.StockKnowledge
 import com.example.hibi.data.StockReport
@@ -32,6 +33,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private var tradesListener: ListenerRegistration? = null
     private var automationListener: ListenerRegistration? = null
     private var realtimeReqListener: ListenerRegistration? = null
+    private var channelBriefsListener: ListenerRegistration? = null
 
     val scenarios: StateFlow<List<StockScenario>> =
         repo.scenarios.stateIn(
@@ -74,6 +76,9 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private val _realtimeRequestErrors = MutableStateFlow<Map<String, String>>(emptyMap())
     val realtimeRequestErrors: StateFlow<Map<String, String>> = _realtimeRequestErrors.asStateFlow()
 
+    private val _channelBriefs = MutableStateFlow<List<StockChannelBrief>>(emptyList())
+    val channelBriefs: StateFlow<List<StockChannelBrief>> = _channelBriefs.asStateFlow()
+
     init {
         StockScheduler.ensureDailySchedule(context)
         scenariosListener = remoteStore.observeScenarios { remoteList ->
@@ -89,6 +94,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         tradesListener = remoteStore.observeTrades { _trades.value = it }
         automationListener = remoteStore.observeAutomationSettings { _automationSettings.value = it }
         realtimeReqListener = remoteStore.observeActiveRealtimeRequests { _activeRealtimeRequests.value = it }
+        channelBriefsListener = remoteStore.observeChannelBriefs { _channelBriefs.value = it }
     }
 
     override fun onCleared() {
@@ -99,6 +105,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         tradesListener?.remove()
         automationListener?.remove()
         realtimeReqListener?.remove()
+        channelBriefsListener?.remove()
     }
 
     fun requestRealtimeAnalysis(scenarioId: String, symbol: String) {

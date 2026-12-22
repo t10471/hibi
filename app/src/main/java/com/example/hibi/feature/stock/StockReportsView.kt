@@ -50,7 +50,10 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +61,7 @@ import com.example.hibi.data.GeminiMonthlyUsage
 import com.example.hibi.data.GeminiUsageTracker
 import com.example.hibi.data.NewWatchCandidate
 import com.example.hibi.data.StockAutomationSettings
+import com.example.hibi.data.StockChannelBrief
 import com.example.hibi.data.StockReport
 import com.example.hibi.data.StockReportVerdict
 import com.example.hibi.data.extractCurrentPrice
@@ -66,6 +70,7 @@ import kotlin.math.roundToLong
 @Composable
 fun StockReportsView(
     reports: List<StockReport>,
+    channelBriefs: List<StockChannelBrief> = emptyList(),
     activeSymbols: Set<String>,
     holdingSymbols: Set<String>,
     watchSymbols: Set<String>,
@@ -103,6 +108,12 @@ fun StockReportsView(
 
         item {
             ScoringLogicCard(onOpenGuide = onOpenGuide)
+        }
+
+        if (channelBriefs.isNotEmpty()) {
+            item {
+                ChannelBriefsCard(briefs = channelBriefs)
+            }
         }
 
         item {
@@ -1184,4 +1195,227 @@ private fun sectorChipStyle(tone: SectorTone): SectorChipStyle = when (tone) {
     SectorTone.POSITIVE -> SectorChipStyle(Color(0xFFDBEAFE), Color(0xFF1E40AF), Color(0xFF93C5FD), "🔵")
     SectorTone.CAUTION -> SectorChipStyle(Color(0xFFFEE2E2), Color(0xFF991B1B), Color(0xFFFCA5A5), "🔴")
     SectorTone.NEUTRAL -> SectorChipStyle(Color(0xFFF1F5F9), Color(0xFF475569), Color(0xFFCBD5E1), "⚪")
+}
+
+private fun splitLabelAndBody(raw: String): Pair<String, String> {
+    val cleaned = raw.trim().replaceFirst(Regex("^[-・•\\s]+"), "").trim()
+    val idx = cleaned.indexOfFirst { it == '：' || it == ':' }
+    return if (idx in 1..42) {
+        cleaned.substring(0, idx).trim() to cleaned.substring(idx + 1).trim()
+    } else {
+        cleaned to ""
+    }
+}
+
+@Composable
+private fun ChannelBriefsCard(briefs: List<StockChannelBrief>) {
+    var expanded by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Surface(
+                onClick = { expanded = !expanded },
+                color = Color(0xFFF8FAFC),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "📺 取り込み済みの後田さん動画要約（最新 ${briefs.size}本）",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F172A),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (expanded) "▲ 閉じる" else "▼ 開く",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B),
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    briefs.forEach { b ->
+                        val hasTranscript = b.transcriptChars > 0 || b.sourceKind == "local_transcript_gemini_cli"
+                        val pubDate = b.published.ifBlank { b.updatedAt }.take(10)
+                        val summaryLines = b.summary
+                            .lines()
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = if (b.url.isNotBlank()) "${b.title} ↗" else b.title,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (b.url.isNotBlank()) Color(0xFF1D4ED8) else Color(0xFF0F172A),
+                                    modifier = if (b.url.isNotBlank()) {
+                                        Modifier.clickable { runCatching { uriHandler.openUri(b.url) } }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (pubDate.isNotBlank()) {
+                                        Text(
+                                            text = pubDate,
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF64748B),
+                                        )
+                                    }
+                                    if (b.marketMood.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xFFEFF6FF),
+                                        ) {
+                                            Text(
+                                                text = "地合い: ${b.marketMood}",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF1E40AF),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (hasTranscript) Color(0xFFDCFCE7) else Color(0xFFFEF3C7),
+                                    ) {
+                                        Text(
+                                            text = if (hasTranscript) {
+                                                "📝 フル字幕 (${"%,d".format(b.transcriptChars)}字)"
+                                            } else {
+                                                "⏳ タイトルのみ"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (hasTranscript) Color(0xFF166534) else Color(0xFF92400E),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+
+                                if (b.positiveThemesOrStocks.isNotEmpty()) {
+                                    BriefBulletSection(
+                                        title = "✅ 前向き評価・追い風（${b.positiveThemesOrStocks.size}件）",
+                                        items = b.positiveThemesOrStocks,
+                                        bg = Color(0xFFF0FDF4),
+                                        border = Color(0xFFBBF7D0),
+                                        titleColor = Color(0xFF166534),
+                                        headColor = Color(0xFF14532D),
+                                    )
+                                }
+
+                                if (b.cautionOrAvoidStocks.isNotEmpty()) {
+                                    BriefBulletSection(
+                                        title = "⚠️ 非推奨・ボラ大・警戒（${b.cautionOrAvoidStocks.size}件）",
+                                        items = b.cautionOrAvoidStocks,
+                                        bg = Color(0xFFFEF2F2),
+                                        border = Color(0xFFFECACA),
+                                        titleColor = Color(0xFF991B1B),
+                                        headColor = Color(0xFF991B1B),
+                                    )
+                                }
+
+                                if (summaryLines.isNotEmpty()) {
+                                    BriefBulletSection(
+                                        title = "📝 要点サマリー",
+                                        items = summaryLines,
+                                        bg = Color(0xFFF8FAFC),
+                                        border = Color(0xFFE2E8F0),
+                                        titleColor = Color(0xFF334155),
+                                        headColor = Color(0xFF0F172A),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BriefBulletSection(
+    title: String,
+    items: List<String>,
+    bg: Color,
+    border: Color,
+    titleColor: Color,
+    headColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+            )
+            items.forEach { raw ->
+                val (head, body) = splitLabelAndBody(raw)
+                Text(
+                    text = buildAnnotatedString {
+                        append("• ")
+                        if (body.isNotEmpty()) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = headColor)) {
+                                append(head)
+                            }
+                            append("：$body")
+                        } else {
+                            append(head)
+                        }
+                    },
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = Color(0xFF1E293B),
+                )
+            }
+        }
+    }
 }

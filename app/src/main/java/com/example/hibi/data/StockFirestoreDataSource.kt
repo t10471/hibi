@@ -201,6 +201,44 @@ class StockFirestoreDataSource {
                 }
             }
 
+    fun observeChannelBriefs(onUpdate: (List<StockChannelBrief>) -> Unit): ListenerRegistration =
+        Firebase.firestore.collection("stock_channel_briefs")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Channel briefs listen failed.", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            val d = doc.data ?: return@mapNotNull null
+                            StockChannelBrief(
+                                id = doc.id,
+                                videoId = d["videoId"] as? String ?: doc.id,
+                                channelName = d["channelName"] as? String ?: "",
+                                title = d["title"] as? String ?: doc.id,
+                                url = d["url"] as? String ?: "",
+                                published = d["published"] as? String ?: "",
+                                updatedAt = d["updatedAt"] as? String ?: "",
+                                sourceKind = d["sourceKind"] as? String ?: "",
+                                transcriptChars = (d["transcriptChars"] as? Number)?.toInt() ?: 0,
+                                marketMood = d["marketMood"] as? String ?: "",
+                                summary = d["summary"] as? String ?: "",
+                                positiveThemesOrStocks = (d["positiveThemesOrStocks"] as? List<*>)
+                                    ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                                    .orEmpty(),
+                                cautionOrAvoidStocks = (d["cautionOrAvoidStocks"] as? List<*>)
+                                    ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                                    .orEmpty(),
+                            )
+                        }.getOrNull()
+                    }
+                        .sortedByDescending { it.published.ifBlank { it.updatedAt } }
+                        .take(5)
+                    onUpdate(list)
+                }
+            }
+
     fun updateScenarioFields(scenarioId: String, updates: Map<String, Any>) {
         Firebase.firestore.collection("stock_scenarios").document(scenarioId)
             .update(updates)

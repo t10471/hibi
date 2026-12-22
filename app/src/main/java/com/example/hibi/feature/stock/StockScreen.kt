@@ -55,6 +55,7 @@ fun StockScreen(
     val automationSettings by vm.automationSettings.collectAsStateWithLifecycle()
     val activeRealtimeRequests by vm.activeRealtimeRequests.collectAsStateWithLifecycle()
     val realtimeRequestErrors by vm.realtimeRequestErrors.collectAsStateWithLifecycle()
+    val channelBriefs by vm.channelBriefs.collectAsStateWithLifecycle()
     val currentUsage by GeminiUsageTracker.observeCurrentMonth()
         .collectAsStateWithLifecycle(initialValue = GeminiMonthlyUsage())
     val geminiApiKey by vm.geminiApiKey.collectAsStateWithLifecycle()
@@ -248,6 +249,7 @@ fun StockScreen(
                         }
                         StockReportsView(
                             reports = reports,
+                            channelBriefs = channelBriefs,
                             activeSymbols = activeSymbols,
                             holdingSymbols = holdingSymbols,
                             watchSymbols = watchSymbols,
