@@ -164,6 +164,7 @@ class StockFirestoreDataSource {
                                 unitPrice = (d["unitPrice"] as? Number)?.toDouble() ?: 0.0,
                                 currency = (d["currency"] as? String ?: "USD").uppercase(),
                                 totalAmount = (d["totalAmount"] as? Number)?.toDouble(),
+                                fee = (d["fee"] as? Number)?.toDouble(),
                                 fxRate = (d["fxRate"] as? Number)?.toDouble(),
                                 totalAmountJpy = (d["totalAmountJpy"] as? Number)?.toDouble(),
                                 broker = d["broker"] as? String ?: "",

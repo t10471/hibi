@@ -82,6 +82,7 @@ data class StockTrade(
     val unitPrice: Double = 0.0,
     val currency: String = "USD",
     val totalAmount: Double? = null,
+    val fee: Double? = null,
     val fxRate: Double? = null,
     val totalAmountJpy: Double? = null,
     val broker: String = "",

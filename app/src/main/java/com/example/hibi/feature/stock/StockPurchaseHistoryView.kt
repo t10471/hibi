@@ -260,6 +260,7 @@ internal fun StockPurchaseHistoryView(
                                     color = Color(0xFF0F172A),
                                 )
                                 val fxParts = buildList {
+                                    if (t.fee != null) add("手数料 ${formatTradeMoney(t.fee, t.currency)}")
                                     if (t.fxRate != null) add("為替 ¥${"%.2f".format(t.fxRate)}")
                                     if (t.totalAmountJpy != null && !t.currency.equals("JPY", ignoreCase = true)) {
                                         add("¥${"%,.0f".format(t.totalAmountJpy)}")
