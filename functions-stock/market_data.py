@@ -277,11 +277,14 @@ def detect_technical_signals(rows: list[dict[str, float]]) -> list[dict[str, str
         if half >= 8:
             l1, l2 = min(win_l[:half]), min(win_l[half:])
             mid_peak = max(win_h[half - 3 : half + 4])
-            if l1 > 0 and abs(l2 - l1) / l1 <= 0.03 and mid_peak > l1 * 1.05 and closes[-1] > l2 * 1.02:
-                _add("ダブルボトム形成(W字)", "BULL", "PATTERN")
+            is_db = l1 > 0 and abs(l2 - l1) / l1 <= 0.03 and mid_peak > l1 * 1.05 and closes[-1] > l2 * 1.02
             h1, h2 = max(win_h[:half]), max(win_h[half:])
             mid_trough = min(win_l[half - 3 : half + 4])
-            if h1 > 0 and abs(h2 - h1) / h1 <= 0.03 and mid_trough < h1 * 0.95 and closes[-1] < h2 * 0.98:
+            is_dt = h1 > 0 and abs(h2 - h1) / h1 <= 0.03 and mid_trough < h1 * 0.95 and closes[-1] < h2 * 0.98
+            # Suppress simultaneous W + M hits (sideways range noise)
+            if is_db and not is_dt:
+                _add("ダブルボトム形成(W字)", "BULL", "PATTERN")
+            elif is_dt and not is_db:
                 _add("ダブルトップ警戒(M字)", "BEAR", "PATTERN")
 
     # --- 7. OBV Bullish Divergence (price near 20d low while OBV rises) ---

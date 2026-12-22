@@ -324,6 +324,7 @@ def load_active_scenarios(
     symbol_to_target_price: dict[str, str] = {}
     symbol_to_growth_scenario: dict[str, str] = {}
     symbol_to_snapshot: dict[str, dict[str, Any]] = {}
+    symbol_to_all_steps_done: dict[str, bool] = {}
     active_count = 0
 
     for doc in scenario_docs:
@@ -363,6 +364,8 @@ def load_active_scenarios(
             symbol_to_status[sym_key] = st
             symbol_to_target_price[sym_key] = target_price
             symbol_to_growth_scenario[sym_key] = growth_scenario
+            all_steps_done = len(raw_steps) > 0 and all(bool(s.get("isDone")) for s in raw_steps)
+            symbol_to_all_steps_done[sym_key] = all_steps_done
             if include_market_data:
                 snap = fetch_daily_snapshot(symbol, market)
                 if snap:
@@ -400,10 +403,16 @@ def load_active_scenarios(
             if not target_price or not growth_scenario
             else f"- 目標株価: {target_price}\n- 成長シナリオ: {growth_scenario}\n"
         )
+        all_done_note = (
+            "- 購入枠状態: ✅ 予定枠100%購入完了済み（原則 HOLD で保有継続。さらに増枠して買い増す明確な根拠がある場合のみ、`updatedSteps` に追加の未購入ステップを出力して ADD にすること）\n"
+            if (len(raw_steps) > 0 and all(bool(s.get("isDone")) for s in raw_steps))
+            else ""
+        )
         entry = (
             f"### {name} ({symbol}:{market}) [ステータス: {st}]\n"
             + snap_text
             + holding_line
+            + all_done_note
             + schedule_note
             + missing_thesis_note
             + f"- 狙い目・期間: {d.get('targetHorizon')}\n"
@@ -427,6 +436,7 @@ def load_active_scenarios(
         "symbol_to_target_price": symbol_to_target_price,
         "symbol_to_growth_scenario": symbol_to_growth_scenario,
         "symbol_to_snapshot": symbol_to_snapshot,
+        "symbol_to_all_steps_done": symbol_to_all_steps_done,
         "active_count": active_count,
     }
 

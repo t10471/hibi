@@ -153,6 +153,7 @@ internal fun computeActionSuggestion(
     gateBlocked: Boolean,
     gateReasons: List<String>,
     technicalSignals: List<TechnicalSignal>,
+    allStepsDone: Boolean = false,
 ): String {
     val v = verdict?.uppercase().orEmpty()
     val hasBull = technicalSignals.any { it.kind == "BULL" }
@@ -167,6 +168,9 @@ internal fun computeActionSuggestion(
     if (v == "TRIM") return "💰 目標到達・過熱：一部利確・縮小を検討"
     if (v == "SELL") return "🚨 撤退売り推奨"
     if (v == "DROP") return "🗑️ Watch除外を検討"
+    if (allStepsDone) {
+        return "✅ 予定枠(100%)購入完了済み：保有継続（さらに買い増すなら追加ステップを作成）"
+    }
 
     return when (priceZone?.uppercase()) {
         "IN_ZONE" -> when {
@@ -200,6 +204,7 @@ internal fun ScoreBreakdownView(
     technicalSignals: List<TechnicalSignal> = emptyList(),
     actionSuggestion: String? = null,
     verdict: String? = null,
+    allStepsDone: Boolean = false,
     gateBlocked: Boolean = false,
     gateReasons: List<String> = emptyList(),
     fearBypass: Boolean = false,
@@ -309,10 +314,14 @@ internal fun ScoreBreakdownView(
                     }
                 }
             }
-            val resolvedSuggestion = actionSuggestion?.takeIf { it.isNotBlank() }
-                ?: computeActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals)
+            val resolvedSuggestion = if (allStepsDone) {
+                computeActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals, true)
+            } else {
+                actionSuggestion?.takeIf { it.isNotBlank() }
+                    ?: computeActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals, false)
+            }
             if (resolvedSuggestion.isNotBlank()) {
-                val isBuyAction = !isBlocked && (
+                val isBuyAction = !isBlocked && !allStepsDone && (
                     priceZone?.uppercase() == "IN_ZONE" ||
                         (priceZone?.uppercase() == "NEAR_ZONE" && technicalSignals.none { it.kind == "BEAR" } && technicalSignals.any { it.kind == "BULL" })
                 )

@@ -11,6 +11,7 @@ interface ScoreBreakdownBarProps {
   technicalSignals?: TechnicalSignal[];
   actionSuggestion?: string;
   verdict?: string;
+  allStepsDone?: boolean;
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
   gateBlocked?: boolean;
   gateReasons?: string[];
@@ -50,6 +51,7 @@ export function computeClientActionSuggestion(
   gateBlocked?: boolean,
   gateReasons?: string[],
   technicalSignals?: TechnicalSignal[],
+  allStepsDone?: boolean,
 ): string {
   const v = (verdict || '').toUpperCase();
   const sigs = technicalSignals || [];
@@ -64,6 +66,9 @@ export function computeClientActionSuggestion(
   if (v === 'TRIM') return '💰 目標到達・過熱：一部利確・縮小を検討';
   if (v === 'SELL') return '🚨 撤退売り推奨';
   if (v === 'DROP') return '🗑️ Watch除外を検討';
+  if (allStepsDone) {
+    return '✅ 予定枠(100%)購入完了済み：保有継続（さらに買い増すなら追加ステップを作成）';
+  }
 
   if (priceZone === 'IN_ZONE') {
     if (hasBear && !hasBull) return '⚖️ 予定枠の半分(50%)で少額打診、または少し下に指値';
@@ -94,6 +99,7 @@ export function ScoreBreakdownBar({
   technicalSignals,
   actionSuggestion,
   verdict,
+  allStepsDone,
   gateBlocked,
   gateReasons,
   fearBypass,
@@ -209,12 +215,14 @@ export function ScoreBreakdownBar({
           )}
         </div>
         {(() => {
-          const suggestion =
-            actionSuggestion ||
-            computeClientActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals);
+          const suggestion = allStepsDone
+            ? computeClientActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals, true)
+            : actionSuggestion ||
+              computeClientActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals, false);
           if (!suggestion) return null;
           const isBuyAction =
             !isBlocked &&
+            !allStepsDone &&
             (priceZone === 'IN_ZONE' || (priceZone === 'NEAR_ZONE' && !(technicalSignals || []).some((s) => s.kind === 'BEAR') && (technicalSignals || []).some((s) => s.kind === 'BULL')));
           return (
             <div

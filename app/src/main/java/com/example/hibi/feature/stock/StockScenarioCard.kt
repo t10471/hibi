@@ -307,6 +307,7 @@ internal fun StockScenarioCard(
                             technicalSignals = scenario.latestTechnicalSignals,
                             actionSuggestion = scenario.latestActionSuggestion,
                             verdict = scenario.latestVerdict,
+                            allStepsDone = scenario.steps.isNotEmpty() && scenario.steps.all { it.isDone },
                             gateBlocked = scenario.latestGateBlocked,
                             gateReasons = scenario.latestGateReasons,
                             fearBypass = scenario.latestFearBypass,

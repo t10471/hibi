@@ -228,6 +228,7 @@ def compute_action_suggestion(
     gate_blocked: bool = False,
     gate_reasons: list[str] | None = None,
     technical_signals: list[dict[str, str]] | None = None,
+    all_steps_done: bool = False,
 ) -> str:
     """Compute a concrete per-stock action suggestion from 3 gates + price zone + technical signals."""
     v = (verdict or "").upper().strip()
@@ -248,6 +249,9 @@ def compute_action_suggestion(
         return "🚨 撤退売り推奨"
     if v == "DROP":
         return "🗑️ Watch除外を検討"
+
+    if all_steps_done and v == "HOLD":
+        return "✅ 予定枠(100%)購入完了済み：保有継続（さらに買い増すなら追加ステップを作成）"
 
     zone = (price_zone or "").upper().strip()
     if zone == "IN_ZONE":

@@ -24,12 +24,19 @@ cat > "$PLIST_PATH" <<EOF
   </array>
   <key>StartCalendarInterval</key>
   <array>
-    <!-- Daily 07:50 JST (after morning stock LIVE ~07:20, before 08:17 dailyStockAnalysis; also catches overnight uploads) -->
+    <!-- Every 2 hours at :50 JST (07:50 before JP 08:15 check, 21:50 before US 22:00 check) -->
+    <dict><key>Hour</key><integer>1</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>50</integer></dict>
     <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>50</integer></dict>
-    <!-- Daily 20:30 JST (after evening stock LIVE ~18:45 and workout uploads ~19:30-20:00 JST) -->
-    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>30</integer></dict>
-    <!-- Saturday 11:30 JST (after Saturday morning stock stream) -->
-    <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
   </array>
   <key>StandardOutPath</key>
   <string>${LOG_DIR}/hibi-youtube-sync.log</string>

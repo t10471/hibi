@@ -122,6 +122,7 @@ def run_daily(
     symbol_to_target_price: dict[str, str] = ctx.get("symbol_to_target_price", {})
     symbol_to_growth_scenario: dict[str, str] = ctx.get("symbol_to_growth_scenario", {})
     symbol_to_snapshot: dict[str, dict[str, Any]] = ctx.get("symbol_to_snapshot", {})
+    symbol_to_all_steps_done: dict[str, bool] = ctx.get("symbol_to_all_steps_done", {})
 
     if active_count == 0:
         print(f"[INFO] No active HOLDING/WATCH scenarios for market={mkt}; skipping daily action check.")
@@ -181,7 +182,7 @@ def run_daily(
         "  - ※保有中の過熱・目標株価到達による一部利確は `TRIM`。\n"
         "  - ※前回購入からの経過日数（時間分散）はゲートで弾かず、必要なら `oneLiner` に参考情報として添えるだけにする。\n"
         "- 3) 各銘柄の `oneLiner` は **『現在株価（買いたい金額上限比 ±X.X%）｜3ゲート状態と具体的な次アクション（検出テクニカルサインがあれば簡潔に触れる）』** を1〜2文で簡潔に書いてください。\n"
-        "- 4) **ステップ条件の厳守**: `updatedSteps` は『⚠️ スケジュール未整備』の銘柄のみ出力し、**既存の買いたい金額（押し目帯）を「50DMA突破」「高値ブレイク」などの順張り条件で勝手に吊り上げないこと**。\n"
+        "- 4) **ステップ条件・100%完了済み銘柄の厳守**: `updatedSteps` は原則『⚠️ スケジュール未整備』の銘柄のみ出力し、**既存の買いたい金額（押し目帯）を「50DMA突破」「高値ブレイク」などの順張り条件で勝手に吊り上げないこと**。また **『✅ 予定枠100%購入完了済み』の銘柄は原則 `HOLD`（保有継続）** とし、さらに増枠して買い増す明確な根拠がある場合のみ `updatedSteps` に追加の未購入ステップ（追加枠の価格条件・通知日・比率）を出力して `ADD` にしてよい（追加ステップなしで `ADD` にしないこと）。\n"
         "- 5) 『目標株価・成長シナリオ: ⚠️ 未設定』の銘柄のみ `targetPrice` と `growthScenario` を補完してください。\n"
         "- ※本文は「本日の地合いサマリー」＋「全銘柄サマリー表（現在値・買いたい金額比・3ゲート 前/イ/ナ・判定・一言結論）」＋「BUY / ADD / SELL / TRIM 銘柄の補足（各2行）」で簡潔にまとめ、末尾の ```json ... ``` ブロックを必ず閉じてください。Markdownテーブルは行間に空行を入れないでください。\n\n"
         "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください：\n"
@@ -212,12 +213,17 @@ def run_daily(
     record_usage_to_firestore(db, action_meta, usd_to_jpy=usd_to_jpy)
 
     verdicts, extra_candidates = parse_action_payload(action_raw, base_date=now.date())
-    # Attach deterministic yfinance technical signals and compute per-stock action suggestion
+    # Attach deterministic yfinance technical signals, enforce 100%-done rule, and compute action suggestion
     for v in verdicts:
         sym_u = normalize_symbol_key(v["symbol"])
         snap = symbol_to_snapshot.get(sym_u)
         if snap and "technicalSignals" in snap:
             v["technicalSignals"] = snap["technicalSignals"]
+        all_done = bool(symbol_to_all_steps_done.get(sym_u, False))
+        has_new_steps = bool(v.get("updatedSteps"))
+        if all_done and not has_new_steps and v.get("verdict") in {"BUY", "ADD", "GO"}:
+            v["verdict"] = "HOLD"
+            v["entryTier"] = "WAIT"
         if "gates" in v:
             suggestion = compute_action_suggestion(
                 verdict=v["verdict"],
@@ -226,6 +232,7 @@ def run_daily(
                 gate_blocked=bool(v.get("gateBlocked")),
                 gate_reasons=v.get("gateReasons"),
                 technical_signals=v.get("technicalSignals"),
+                all_steps_done=(all_done and not has_new_steps),
             )
             if suggestion:
                 v["actionSuggestion"] = suggestion

@@ -330,6 +330,7 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                           technicalSignals={sc.latestTechnicalSignals}
                           actionSuggestion={sc.latestActionSuggestion}
                           verdict={sc.latestVerdict}
+                          allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
                           entryTier={sc.latestEntryTier}
                           gateBlocked={sc.latestGateBlocked}
                           gateReasons={sc.latestGateReasons}
