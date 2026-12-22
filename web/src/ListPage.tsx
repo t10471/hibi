@@ -94,9 +94,16 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
 
   const handleToggleStepDone = async (sc: StockScenario, stepNumber: number) => {
     if (!sc.id) return;
-    const updatedSteps = (sc.steps || []).map((s) =>
-      s.step === stepNumber ? { ...s, isDone: !s.isDone } : s
-    );
+    const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+    const updatedSteps = (sc.steps || []).map((s) => {
+      if (s.step !== stepNumber) return s;
+      const nextDone = !s.isDone;
+      if (nextDone) {
+        return { ...s, isDone: true, doneAt: s.doneAt || todayStr };
+      }
+      const { doneAt: _removed, ...rest } = s;
+      return { ...rest, isDone: false };
+    });
     const updates: Record<string, any> = { steps: updatedSteps };
     const anyDone = updatedSteps.some((s) => s.isDone);
     const curStatus = effectiveStatus(sc);

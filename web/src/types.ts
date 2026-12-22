@@ -7,6 +7,7 @@ export interface BuyStep {
   condition: string;    // 例: "数週間連続で60〜62ドルを割り込まない底固めの動きを確認"
   isNotified?: boolean;
   isDone?: boolean;
+  doneAt?: string;      // 実際に購入済みにした日付 (YYYY-MM-DD)
 }
 
 export type ScenarioStatus = 'WATCH' | 'HOLDING' | 'ARCHIVED';

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,9 +78,10 @@ fun StockScreen(
         )
     } else {
         Column(modifier = modifier.fillMaxSize()) {
-            SecondaryTabRow(selectedTabIndex = activeSubTab) {
+            SecondaryScrollableTabRow(selectedTabIndex = activeSubTab, edgePadding = 8.dp) {
                 listOf(
                     "📊 シナリオ (${scenarios.size})",
+                    "🧾 履歴",
                     "📚 ナレッジ (${knowledgeList.size})",
                     "🤖 レポート (${reports.size})",
                     "📖 見方",
@@ -191,7 +192,7 @@ fun StockScreen(
                                         },
                                         onUpdateGeminiUrl = { url -> vm.updateGeminiShareUrl(scenario.id, url) },
                                         onDeleteScenario = { vm.deleteScenario(scenario.id) },
-                                        onOpenGuide = { activeSubTab = 3 },
+                                        onOpenGuide = { activeSubTab = 4 },
                                         onStartConsultation = {
                                             if (geminiApiKey.isNullOrBlank()) {
                                                 showApiKeyDialog = true
@@ -206,14 +207,16 @@ fun StockScreen(
                         }
                     }
 
-                    1 -> StockKnowledgeView(
+                    1 -> StockPurchaseHistoryView(scenarios = scenarios)
+
+                    2 -> StockKnowledgeView(
                         knowledgeList = knowledgeList,
                         onSave = vm::saveKnowledge,
                         onTogglePin = vm::toggleKnowledgePin,
                         onDelete = vm::deleteKnowledge,
                     )
 
-                    2 -> {
+                    3 -> {
                         val activeSymbols = remember(scenarios) {
                             scenarios
                                 .filter { it.effectiveStatus != "ARCHIVED" }
@@ -245,13 +248,13 @@ fun StockScreen(
                             onArchiveSymbol = vm::archiveBySymbol,
                             onDeleteSymbol = vm::deleteBySymbol,
                             onDelete = vm::deleteReport,
-                            onOpenGuide = { activeSubTab = 3 },
+                            onOpenGuide = { activeSubTab = 4 },
                         )
                     }
 
-                    3 -> StockGuideView(
+                    4 -> StockGuideView(
                         onOpenScenarios = { activeSubTab = 0 },
-                        onOpenReports = { activeSubTab = 2 },
+                        onOpenReports = { activeSubTab = 3 },
                     )
                 }
 

@@ -34,6 +34,7 @@ object StockScenarioMapper {
                 condition = s["condition"] as? String ?: "",
                 isNotified = s["isNotified"] as? Boolean ?: false,
                 isDone = s["isDone"] as? Boolean ?: false,
+                doneAt = s["doneAt"] as? String,
             )
         }
 

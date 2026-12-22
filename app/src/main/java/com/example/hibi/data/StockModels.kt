@@ -15,6 +15,7 @@ data class BuyStep(
     val condition: String,    // 例: "数週間連続で60〜62ドルを割り込まない底固めの動きを確認"
     val isNotified: Boolean = false,
     val isDone: Boolean = false, // 買ったかどうかのチェック
+    val doneAt: String? = null,  // 実際に購入済みにした日付 (YYYY-MM-DD)
 )
 
 @Serializable

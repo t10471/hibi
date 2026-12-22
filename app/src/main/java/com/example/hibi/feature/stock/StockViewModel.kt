@@ -142,8 +142,17 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateScenarios { list ->
                 list.map { scenario ->
                     if (scenario.id == scenarioId) {
+                        val todayStr = java.time.LocalDate.now().toString()
                         val updatedSteps = scenario.steps.map { s ->
-                            if (s.step == stepNumber) s.copy(isDone = !s.isDone) else s
+                            if (s.step == stepNumber) {
+                                val nextDone = !s.isDone
+                                s.copy(
+                                    isDone = nextDone,
+                                    doneAt = if (nextDone) (s.doneAt?.takeIf { it.isNotBlank() } ?: todayStr) else null,
+                                )
+                            } else {
+                                s
+                            }
                         }
                         val anyDone = updatedSteps.any { it.isDone }
                         val curStatus = scenario.effectiveStatus
@@ -160,16 +169,17 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
                             else -> scenario.status
                         }
                         syncedSteps = updatedSteps.map { s ->
-                            mapOf(
-                                "step" to s.step,
-                                "period" to s.period,
-                                "notifyDate" to s.notifyDate,
-                                "ratio" to s.ratio,
-                                "aim" to s.aim,
-                                "condition" to s.condition,
-                                "isNotified" to s.isNotified,
-                                "isDone" to s.isDone,
-                            )
+                            buildMap<String, Any> {
+                                put("step", s.step)
+                                put("period", s.period)
+                                put("notifyDate", s.notifyDate)
+                                put("ratio", s.ratio)
+                                put("aim", s.aim)
+                                put("condition", s.condition)
+                                put("isNotified", s.isNotified)
+                                put("isDone", s.isDone)
+                                s.doneAt?.takeIf { it.isNotBlank() }?.let { put("doneAt", it) }
+                            }
                         }
                         scenario.copy(steps = updatedSteps, status = nextStatus)
                     } else {

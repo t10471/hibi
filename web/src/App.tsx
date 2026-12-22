@@ -13,16 +13,18 @@ import { SincePage } from './pages/SincePage';
 import { StockKnowledgePage } from './pages/StockKnowledgePage';
 import { StockReportsPage } from './pages/StockReportsPage';
 import { StockGuidePage } from './pages/StockGuidePage';
+import { StockPurchaseHistoryPage } from './pages/StockPurchaseHistoryPage';
 import { GeminiCostBadge } from './components/GeminiCostBadge';
 import { ALLOWED_EMAIL } from './config/auth';
 import { WorkoutMenu } from './types';
 
 type MainSection = 'workout' | 'meds' | 'since' | 'stock';
-type StockSubTab = 'list' | 'reports' | 'register' | 'knowledge' | 'guide';
+type StockSubTab = 'list' | 'history' | 'reports' | 'register' | 'knowledge' | 'guide';
 type WorkoutSubTab = 'menus' | 'import' | 'log' | 'history' | 'videos';
 
 const STOCK_SUB_ITEMS: { id: StockSubTab; icon: string; label: string }[] = [
   { id: 'list', icon: '📊', label: '監視・保有シナリオ' },
+  { id: 'history', icon: '🧾', label: '購入履歴' },
   { id: 'reports', icon: '🤖', label: 'AI分析レポート' },
   { id: 'register', icon: '✏️', label: '新規シナリオ登録' },
   { id: 'knowledge', icon: '📚', label: '投資ナレッジ' },
@@ -572,6 +574,8 @@ export function App() {
                 <>
                   {stockTab === 'list' ? (
                     <ListPage onOpenGuide={() => setStockTab('guide')} />
+                  ) : stockTab === 'history' ? (
+                    <StockPurchaseHistoryPage />
                   ) : stockTab === 'reports' ? (
                     <StockReportsPage
                       onOpenScenarioList={() => setStockTab('list')}
