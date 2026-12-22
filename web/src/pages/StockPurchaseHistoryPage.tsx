@@ -242,13 +242,13 @@ export function StockPurchaseHistoryPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569' }}>
-                <th style={{ textAlign: 'left', padding: '9px 12px' }}>約定日</th>
-                <th style={{ textAlign: 'left', padding: '9px 12px' }}>銘柄</th>
-                <th style={{ textAlign: 'center', padding: '9px 10px' }}>売買</th>
-                <th style={{ textAlign: 'right', padding: '9px 12px' }}>数量</th>
-                <th style={{ textAlign: 'right', padding: '9px 12px' }}>約定単価</th>
-                <th style={{ textAlign: 'right', padding: '9px 12px' }}>約定金額</th>
-                <th style={{ textAlign: 'left', padding: '9px 12px' }}>メモ</th>
+                <th style={{ textAlign: 'left', padding: '9px 12px', whiteSpace: 'nowrap' }}>約定日</th>
+                <th style={{ textAlign: 'left', padding: '9px 12px', whiteSpace: 'nowrap' }}>銘柄</th>
+                <th style={{ textAlign: 'center', padding: '9px 12px', whiteSpace: 'nowrap' }}>売買</th>
+                <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>数量</th>
+                <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>約定単価</th>
+                <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>約定金額</th>
+                <th style={{ textAlign: 'left', padding: '9px 12px', whiteSpace: 'nowrap' }}>メモ</th>
               </tr>
             </thead>
             <tbody>
@@ -281,12 +281,14 @@ export function StockPurchaseHistoryPage() {
                         <span style={{ fontWeight: 600, color: '#0f172a' }}>{t.name || sc?.name || ''}</span>
                       </div>
                     </td>
-                    <td style={{ padding: '9px 10px', textAlign: 'center' }}>
+                    <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
+                          display: 'inline-block',
+                          whiteSpace: 'nowrap',
                           fontSize: 10,
                           fontWeight: 'bold',
-                          padding: '2px 7px',
+                          padding: '2px 8px',
                           borderRadius: 999,
                           background: isSell ? '#fee2e2' : '#dcfce7',
                           color: isSell ? '#991b1b' : '#166534',
