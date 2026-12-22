@@ -71,6 +71,9 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private val _activeRealtimeRequests = MutableStateFlow<Map<String, String>>(emptyMap())
     val activeRealtimeRequests: StateFlow<Map<String, String>> = _activeRealtimeRequests.asStateFlow()
 
+    private val _realtimeRequestErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val realtimeRequestErrors: StateFlow<Map<String, String>> = _realtimeRequestErrors.asStateFlow()
+
     init {
         StockScheduler.ensureDailySchedule(context)
         scenariosListener = remoteStore.observeScenarios { remoteList ->
@@ -101,7 +104,10 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     fun requestRealtimeAnalysis(scenarioId: String, symbol: String) {
         val sym = symbol.trim().uppercase()
         if (_activeRealtimeRequests.value.containsKey(sym)) return
-        remoteStore.requestRealtimeAnalysis(scenarioId, sym)
+        _realtimeRequestErrors.value = _realtimeRequestErrors.value - sym
+        remoteStore.requestRealtimeAnalysis(scenarioId, sym) { errMsg ->
+            _realtimeRequestErrors.value = _realtimeRequestErrors.value + (sym to errMsg)
+        }
     }
 
     fun saveApiKey(key: String) {

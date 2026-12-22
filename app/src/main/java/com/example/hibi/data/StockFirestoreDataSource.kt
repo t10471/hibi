@@ -359,7 +359,11 @@ class StockFirestoreDataSource {
                 }
             }
 
-    fun requestRealtimeAnalysis(scenarioId: String, symbol: String) {
+    fun requestRealtimeAnalysis(
+        scenarioId: String,
+        symbol: String,
+        onError: (String) -> Unit = {},
+    ) {
         val sym = symbol.trim().uppercase()
         if (sym.isEmpty() || scenarioId.isBlank()) return
         Firebase.firestore.collection("stock_analysis_requests").add(
@@ -370,7 +374,26 @@ class StockFirestoreDataSource {
                 "requestedAt" to Instant.now().toString(),
                 "source" to "android",
             )
-        )
+        ).addOnSuccessListener { docRef ->
+            var reg: ListenerRegistration? = null
+            reg = docRef.addSnapshotListener { snap, err ->
+                if (err != null) {
+                    onError(err.message ?: "リクエスト監視エラー")
+                    reg?.remove()
+                    return@addSnapshotListener
+                }
+                val status = snap?.getString("status")?.trim()?.uppercase().orEmpty()
+                when (status) {
+                    "ERROR" -> {
+                        onError(snap?.getString("error")?.ifBlank { null } ?: "不明なエラーが発生しました")
+                        reg?.remove()
+                    }
+                    "DONE" -> reg?.remove()
+                }
+            }
+        }.addOnFailureListener { e ->
+            onError(e.message ?: "リクエスト送信に失敗しました")
+        }
     }
 
     private companion object {

@@ -61,6 +61,7 @@ import com.example.hibi.data.extractCurrentPrice
 internal fun StockScenarioCard(
     scenario: StockScenario,
     realtimeRequestStatus: String? = null,
+    realtimeRequestError: String? = null,
     onRequestRealtimeAnalysis: () -> Unit = {},
     onToggleStep: (Int) -> Unit,
     onUpdatePlan: (String, String, List<BuyStep>) -> Unit = { _, _, _ -> },
@@ -432,6 +433,22 @@ internal fun StockScenarioCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(btnLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                if (!realtimeRequestError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "⚠️ 再分析エラー: $realtimeRequestError",
+                            fontSize = 11.sp,
+                            color = Color(0xFF991B1B),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        )
+                    }
                 }
             }
 
