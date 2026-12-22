@@ -14,6 +14,11 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
 
+    // 株約定（購入・売却）履歴台帳: オーナーのみ閲覧・変更可能
+    match /stock_trades/{tradeId} {
+      allow read, write: if isOwner();
+    }
+
     // アプリ通知用FCMトークン: オーナーのみ登録・管理可能
     match /fcm_tokens/{tokenId} {
       allow read, write: if isOwner();

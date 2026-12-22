@@ -28,19 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.hibi.data.BuyStep
 import com.example.hibi.data.StockScenario
+import com.example.hibi.data.StockTrade
+import java.util.Locale
 
-private data class PurchaseHistoryEntry(
-    val key: String,
-    val scenario: StockScenario,
-    val step: BuyStep,
-    val effectiveDate: String,
-    val isEstimatedDate: Boolean,
-    val isJp: Boolean,
-)
-
-private fun isJpEquity(symbol: String, market: String): Boolean {
+private fun isJpTrade(symbol: String, market: String, currency: String): Boolean {
+    if (currency.uppercase() == "JPY") return true
     val m = market.uppercase()
     val s = symbol.uppercase()
     if (m.contains("TYO") || m.contains("TSE") || m.contains("JP") || m.contains("東証") || s.endsWith(".T")) {
@@ -49,43 +42,57 @@ private fun isJpEquity(symbol: String, market: String): Boolean {
     return Regex("^\\d{4}$").matches(s) || Regex("^\\d{3}[A-Z]$").matches(s)
 }
 
+private fun formatTradeMoney(amount: Double, currency: String): String =
+    if (currency.uppercase() == "JPY") {
+        "${String.format(Locale.JAPAN, "%,.0f", amount)}円"
+    } else {
+        "$${String.format(Locale.US, "%,.2f", amount)}"
+    }
+
+private fun formatTradePrice(price: Double, currency: String): String =
+    if (currency.uppercase() == "JPY") {
+        val isWhole = kotlin.math.abs(price - kotlin.math.round(price)) < 0.001
+        if (isWhole) "${String.format(Locale.JAPAN, "%,.0f", price)}円"
+        else "${String.format(Locale.JAPAN, "%,.2f", price)}円"
+    } else {
+        "$${String.format(Locale.US, "%,.2f", price)}"
+    }
+
+private fun formatQty(qty: Double): String =
+    if (kotlin.math.abs(qty - kotlin.math.round(qty)) < 1e-6) {
+        "${qty.toLong()}株"
+    } else {
+        "${qty}株"
+    }
+
 @Composable
 internal fun StockPurchaseHistoryView(
+    trades: List<StockTrade>,
     scenarios: List<StockScenario>,
 ) {
     var marketFilter by remember { mutableStateOf("ALL") }
 
-    val allEntries = remember(scenarios) {
-        scenarios.flatMap { sc ->
-            val jp = isJpEquity(sc.symbol, sc.market)
-            sc.steps.filter { it.isDone }.map { st ->
-                val doneAt = st.doneAt?.trim().orEmpty()
-                val eff = doneAt.ifBlank { st.notifyDate.trim() }
-                PurchaseHistoryEntry(
-                    key = "${sc.id}_step_${st.step}",
-                    scenario = sc,
-                    step = st,
-                    effectiveDate = eff,
-                    isEstimatedDate = doneAt.isBlank(),
-                    isJp = jp,
-                )
-            }
-        }.sortedWith(
-            compareByDescending<PurchaseHistoryEntry> { it.effectiveDate }
-                .thenByDescending { it.step.step },
-        )
+    val scenarioBySymbol = remember(scenarios) {
+        scenarios.associateBy { it.symbol.uppercase() }
     }
 
-    val filtered = remember(allEntries, marketFilter) {
+    val filtered = remember(trades, marketFilter) {
         when (marketFilter) {
-            "JP" -> allEntries.filter { it.isJp }
-            "US" -> allEntries.filter { !it.isJp }
-            else -> allEntries
+            "JP" -> trades.filter { isJpTrade(it.symbol, it.market, it.currency) }
+            "US" -> trades.filter { !isJpTrade(it.symbol, it.market, it.currency) }
+            else -> trades
         }
     }
 
-    val uniqueSymbols = remember(allEntries) { allEntries.map { it.scenario.symbol }.distinct().size }
-    val latest = allEntries.firstOrNull()
+    val uniqueSymbols = remember(trades) { trades.map { it.symbol.uppercase() }.distinct().size }
+    val latest = trades.firstOrNull()
+
+    val holdingsWithoutTrades = remember(scenarios, trades) {
+        val tradedSet = trades.map { it.symbol.uppercase() }.toSet()
+        scenarios
+            .filter { it.effectiveStatus == "HOLDING" && it.symbol.uppercase() !in tradedSet }
+            .sortedBy { it.symbol }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -95,24 +102,44 @@ internal fun StockPurchaseHistoryView(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "🧾 購入履歴一覧 (${allEntries.size}件 / ${uniqueSymbols}銘柄)",
+                    text = "🧾 約定・購入履歴 (${trades.size}件 / ${uniqueSymbols}銘柄)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                if (latest != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFF0FDF4),
-                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("最後に反映された購入", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF0FDF4),
+                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "📌 最終連携済みの約定（ここまで反映済み）",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF166534),
+                        )
+                        if (latest != null) {
+                            val total = latest.totalAmount ?: (latest.quantity * latest.unitPrice)
+                            val name = latest.name.ifBlank { scenarioBySymbol[latest.symbol.uppercase()]?.name ?: latest.symbol }
+                            val sideLabel = if (latest.side == "SELL") "売付" else "買付"
                             Text(
-                                text = "${latest.effectiveDate.ifBlank { "-" }} — ${latest.scenario.name} (${latest.scenario.symbol}) 第${latest.step.step}回 (${latest.step.ratio})",
-                                fontSize = 12.sp,
+                                text = "${latest.tradeDate} — $name (${latest.symbol})",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF14532D),
+                            )
+                            Text(
+                                text = "$sideLabel ${formatQty(latest.quantity)} × ${formatTradePrice(latest.unitPrice, latest.currency)} ＝ ${formatTradeMoney(total, latest.currency)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF166534),
+                            )
+                        } else {
+                            Text(
+                                text = "まだ約定明細は登録されていません。",
+                                fontSize = 12.sp,
+                                color = Color(0xFF475569),
                             )
                         }
                     }
@@ -121,17 +148,27 @@ internal fun StockPurchaseHistoryView(
                     FilterChip(
                         selected = marketFilter == "ALL",
                         onClick = { marketFilter = "ALL" },
-                        label = { Text("すべて (${allEntries.size})", fontSize = 11.sp) },
+                        label = { Text("すべて (${trades.size})", fontSize = 11.sp) },
                     )
                     FilterChip(
                         selected = marketFilter == "JP",
                         onClick = { marketFilter = "JP" },
-                        label = { Text("🇯🇵 日本 (${allEntries.count { it.isJp }})", fontSize = 11.sp) },
+                        label = {
+                            Text(
+                                "🇯🇵 日本 (${trades.count { isJpTrade(it.symbol, it.market, it.currency) }})",
+                                fontSize = 11.sp,
+                            )
+                        },
                     )
                     FilterChip(
                         selected = marketFilter == "US",
                         onClick = { marketFilter = "US" },
-                        label = { Text("🇺🇸 米国 (${allEntries.count { !it.isJp }})", fontSize = 11.sp) },
+                        label = {
+                            Text(
+                                "🇺🇸 米国 (${trades.count { !isJpTrade(it.symbol, it.market, it.currency) }})",
+                                fontSize = 11.sp,
+                            )
+                        },
                     )
                 }
             }
@@ -140,13 +177,17 @@ internal fun StockPurchaseHistoryView(
         if (filtered.isEmpty()) {
             item {
                 Text(
-                    text = "該当する購入履歴はまだありません。",
+                    text = "連携済みの約定履歴はまだありません。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            items(filtered, key = { it.key }) { rec ->
+            items(filtered, key = { it.id.ifBlank { "${it.tradeDate}_${it.symbol}_${it.quantity}" } }) { t ->
+                val isJp = isJpTrade(t.symbol, t.market, t.currency)
+                val total = t.totalAmount ?: (t.quantity * t.unitPrice)
+                val sc = scenarioBySymbol[t.symbol.uppercase()]
+                val isSell = t.side == "SELL"
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
@@ -168,62 +209,86 @@ internal fun StockPurchaseHistoryView(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (rec.isJp) Color(0xFFFEF2F2) else Color(0xFFEFF6FF),
-                                    border = BorderStroke(1.dp, if (rec.isJp) Color(0xFFFECACA) else Color(0xFFBFDBFE)),
+                                    color = if (isJp) Color(0xFFFEF2F2) else Color(0xFFEFF6FF),
+                                    border = BorderStroke(1.dp, if (isJp) Color(0xFFFECACA) else Color(0xFFBFDBFE)),
                                 ) {
                                     Text(
-                                        text = "${if (rec.isJp) "🇯🇵" else "🇺🇸"} ${rec.scenario.symbol}",
+                                        text = "${if (isJp) "🇯🇵" else "🇺🇸"} ${t.symbol}",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (rec.isJp) Color(0xFFB91C1C) else Color(0xFF1D4ED8),
+                                        color = if (isJp) Color(0xFFB91C1C) else Color(0xFF1D4ED8),
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     )
                                 }
                                 Text(
-                                    text = rec.scenario.name,
+                                    text = t.name.ifBlank { sc?.name ?: t.symbol },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A),
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (rec.isEstimatedDate) Color(0xFFFEF3C7) else Color(0xFFDCFCE7),
-                            ) {
-                                Text(
-                                    text = "${if (rec.isEstimatedDate) "予定" else "購入"} ${rec.effectiveDate.ifBlank { "-" }}",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (rec.isEstimatedDate) Color(0xFF92400E) else Color(0xFF166534),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
-                            }
+                            Text(
+                                text = t.tradeDate,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF334155),
+                            )
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "✅ 第${rec.step.step}回 (${rec.step.ratio})",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF166534),
-                            )
-                            if (rec.scenario.holdingQuantity.isNotBlank() || rec.scenario.averageCost.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSell) Color(0xFFFEE2E2) else Color(0xFFDCFCE7),
+                            ) {
                                 Text(
-                                    text = "💼 ${rec.scenario.holdingQuantity.ifBlank { "-" }} / 平均 ${rec.scenario.averageCost.ifBlank { "-" }}",
+                                    text = "${if (isSell) "売付" else "買付"} ${formatQty(t.quantity)} × ${formatTradePrice(t.unitPrice, t.currency)}",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF334155),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSell) Color(0xFF991B1B) else Color(0xFF166534),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
+                            Text(
+                                text = formatTradeMoney(total, t.currency),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                            )
                         }
 
-                        if (rec.step.aim.isNotBlank()) {
+                        val metaNote = listOf(t.broker, t.note).filter { it.isNotBlank() }.joinToString(" / ")
+                        if (metaNote.isNotBlank()) {
+                            Text(text = metaNote, fontSize = 11.sp, color = Color(0xFF475569))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (holdingsWithoutTrades.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "⚠️ 約定明細が未連携の保有銘柄 (${holdingsWithoutTrades.size}銘柄)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF92400E),
+                        )
+                        holdingsWithoutTrades.forEach { sc ->
                             Text(
-                                text = "狙い: ${rec.step.aim}",
+                                text = "• ${sc.symbol} (${sc.name}): ${sc.holdingQuantity.ifBlank { "数量未設定" }} / 平均 ${sc.averageCost.ifBlank { "単価未設定" }}",
                                 fontSize = 11.sp,
-                                color = Color(0xFF475569),
+                                color = Color(0xFF78350F),
                             )
                         }
                     }

@@ -134,6 +134,22 @@ export interface StockReport {
   updatedAt?: string;
 }
 
+export interface StockTrade {
+  id?: string;
+  tradeDate: string;      // 約定日 "YYYY-MM-DD"
+  symbol: string;         // 例: "VRT", "8766"
+  market?: string;        // 例: "NYSE", "TYO"
+  name?: string;          // 銘柄名
+  side?: 'BUY' | 'SELL';  // デフォルト 'BUY'
+  quantity: number;       // 約定数量
+  unitPrice: number;      // 約定単価
+  currency: 'USD' | 'JPY';
+  totalAmount?: number;   // 約定金額 (未設定時は quantity * unitPrice)
+  broker?: string;        // 証券会社メモ (任意)
+  note?: string;          // 任意メモ
+  createdAt?: string;
+}
+
 export interface StockChannelBrief {
   id?: string;
   videoId: string;

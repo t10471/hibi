@@ -11,6 +11,7 @@ import com.example.hibi.data.StockKnowledge
 import com.example.hibi.data.StockReport
 import com.example.hibi.data.StockScenario
 import com.example.hibi.data.StockScenarioMapper
+import com.example.hibi.data.StockTrade
 import com.example.hibi.notify.StockScheduler
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private var scenariosListener: ListenerRegistration? = null
     private var knowledgeListener: ListenerRegistration? = null
     private var reportsListener: ListenerRegistration? = null
+    private var tradesListener: ListenerRegistration? = null
     private var automationListener: ListenerRegistration? = null
 
     val scenarios: StateFlow<List<StockScenario>> =
@@ -59,6 +61,9 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private val _reports = MutableStateFlow<List<StockReport>>(emptyList())
     val reports: StateFlow<List<StockReport>> = _reports.asStateFlow()
 
+    private val _trades = MutableStateFlow<List<StockTrade>>(emptyList())
+    val trades: StateFlow<List<StockTrade>> = _trades.asStateFlow()
+
     private val _automationSettings = MutableStateFlow(StockAutomationSettings())
     val automationSettings: StateFlow<StockAutomationSettings> = _automationSettings.asStateFlow()
 
@@ -74,6 +79,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         }
         knowledgeListener = remoteStore.observeKnowledge { _knowledgeList.value = it }
         reportsListener = remoteStore.observeReports { _reports.value = it }
+        tradesListener = remoteStore.observeTrades { _trades.value = it }
         automationListener = remoteStore.observeAutomationSettings { _automationSettings.value = it }
     }
 
@@ -82,6 +88,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         scenariosListener?.remove()
         knowledgeListener?.remove()
         reportsListener?.remove()
+        tradesListener?.remove()
         automationListener?.remove()
     }
 

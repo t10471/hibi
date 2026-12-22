@@ -51,6 +51,7 @@ fun StockScreen(
     val scenarios by vm.scenarios.collectAsStateWithLifecycle()
     val knowledgeList by vm.knowledgeList.collectAsStateWithLifecycle()
     val reports by vm.reports.collectAsStateWithLifecycle()
+    val trades by vm.trades.collectAsStateWithLifecycle()
     val automationSettings by vm.automationSettings.collectAsStateWithLifecycle()
     val currentUsage by GeminiUsageTracker.observeCurrentMonth()
         .collectAsStateWithLifecycle(initialValue = GeminiMonthlyUsage())
@@ -81,7 +82,7 @@ fun StockScreen(
             SecondaryScrollableTabRow(selectedTabIndex = activeSubTab, edgePadding = 8.dp) {
                 listOf(
                     "📊 シナリオ (${scenarios.size})",
-                    "🧾 履歴",
+                    "🧾 約定 (${trades.size})",
                     "📚 ナレッジ (${knowledgeList.size})",
                     "🤖 レポート (${reports.size})",
                     "📖 見方",
@@ -207,7 +208,7 @@ fun StockScreen(
                         }
                     }
 
-                    1 -> StockPurchaseHistoryView(scenarios = scenarios)
+                    1 -> StockPurchaseHistoryView(trades = trades, scenarios = scenarios)
 
                     2 -> StockKnowledgeView(
                         knowledgeList = knowledgeList,

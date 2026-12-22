@@ -48,6 +48,23 @@ data class TechnicalSignal(
 )
 
 @Serializable
+data class StockTrade(
+    val id: String = "",
+    val tradeDate: String = "",
+    val symbol: String = "",
+    val market: String = "",
+    val name: String = "",
+    val side: String = "BUY",
+    val quantity: Double = 0.0,
+    val unitPrice: Double = 0.0,
+    val currency: String = "USD",
+    val totalAmount: Double? = null,
+    val broker: String = "",
+    val note: String = "",
+    val createdAt: String = "",
+)
+
+@Serializable
 data class StockScenario(
     val id: String,
     val symbol: String,              // 例: "NFLX", "7203"

@@ -142,6 +142,41 @@ class StockFirestoreDataSource {
                 }
             }
 
+    fun observeTrades(onUpdate: (List<StockTrade>) -> Unit): ListenerRegistration =
+        Firebase.firestore.collection("stock_trades")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Stock trades listen failed.", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            val d = doc.data ?: return@mapNotNull null
+                            StockTrade(
+                                id = doc.id,
+                                tradeDate = d["tradeDate"] as? String ?: "",
+                                symbol = d["symbol"] as? String ?: "",
+                                market = d["market"] as? String ?: "",
+                                name = d["name"] as? String ?: "",
+                                side = (d["side"] as? String ?: "BUY").uppercase(),
+                                quantity = (d["quantity"] as? Number)?.toDouble() ?: 0.0,
+                                unitPrice = (d["unitPrice"] as? Number)?.toDouble() ?: 0.0,
+                                currency = (d["currency"] as? String ?: "USD").uppercase(),
+                                totalAmount = (d["totalAmount"] as? Number)?.toDouble(),
+                                broker = d["broker"] as? String ?: "",
+                                note = d["note"] as? String ?: "",
+                                createdAt = d["createdAt"] as? String ?: "",
+                            )
+                        }.getOrNull()
+                    }.sortedWith(
+                        compareByDescending<StockTrade> { it.tradeDate }
+                            .thenByDescending { it.createdAt },
+                    )
+                    onUpdate(list)
+                }
+            }
+
     fun observeAutomationSettings(onUpdate: (StockAutomationSettings) -> Unit): ListenerRegistration =
         Firebase.firestore.collection("stock_settings").document("automation")
             .addSnapshotListener { snapshot, error ->
