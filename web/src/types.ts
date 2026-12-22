@@ -168,6 +168,8 @@ export interface StockTrade {
   unitPrice: number;      // 約定単価
   currency: 'USD' | 'JPY';
   totalAmount?: number;   // 約定金額 (未設定時は quantity * unitPrice)
+  fxRate?: number;        // 適用為替レート（例: 161.92 円/USD）
+  totalAmountJpy?: number; // 円換算受渡金額（例: 212829）
   broker?: string;        // 証券会社メモ (任意)
   note?: string;          // 任意メモ
   createdAt?: string;

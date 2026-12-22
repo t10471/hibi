@@ -252,12 +252,27 @@ internal fun StockPurchaseHistoryView(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
-                            Text(
-                                text = formatTradeMoney(total, t.currency),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A),
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = formatTradeMoney(total, t.currency),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
+                                )
+                                val fxParts = buildList {
+                                    if (t.fxRate != null) add("為替 ¥${"%.2f".format(t.fxRate)}")
+                                    if (t.totalAmountJpy != null && !t.currency.equals("JPY", ignoreCase = true)) {
+                                        add("¥${"%,.0f".format(t.totalAmountJpy)}")
+                                    }
+                                }
+                                if (fxParts.isNotEmpty()) {
+                                    Text(
+                                        text = fxParts.joinToString(" / "),
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF64748B),
+                                    )
+                                }
+                            }
                         }
 
                         val metaNote = listOf(t.broker, t.note).filter { it.isNotBlank() }.joinToString(" / ")

@@ -248,6 +248,7 @@ export function StockPurchaseHistoryPage() {
                 <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>数量</th>
                 <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>約定単価</th>
                 <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>約定金額</th>
+                <th style={{ textAlign: 'right', padding: '9px 12px', whiteSpace: 'nowrap' }}>為替</th>
                 <th style={{ textAlign: 'left', padding: '9px 12px', whiteSpace: 'nowrap' }}>メモ</th>
               </tr>
             </thead>
@@ -304,7 +305,15 @@ export function StockPurchaseHistoryPage() {
                       {formatUnitPrice(t.unitPrice, cur)}
                     </td>
                     <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                      {formatMoney(total, cur)}
+                      <div>{formatMoney(total, cur)}</div>
+                      {typeof t.totalAmountJpy === 'number' && cur !== 'JPY' && (
+                        <div style={{ fontSize: 11, fontWeight: 500, color: '#64748b' }}>
+                          ¥{Math.round(t.totalAmountJpy).toLocaleString()}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', color: '#475569', whiteSpace: 'nowrap' }}>
+                      {typeof t.fxRate === 'number' ? `¥${t.fxRate.toFixed(2)}` : '—'}
                     </td>
                     <td style={{ padding: '9px 12px', color: '#475569' }}>
                       {[t.broker, t.note].filter(Boolean).join(' / ') || '—'}
