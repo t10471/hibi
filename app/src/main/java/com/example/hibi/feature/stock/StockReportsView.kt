@@ -1059,7 +1059,7 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
         ) {
             Text(
                 text = "🌐 全体状況サマリー",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF0F172A),
             )
@@ -1071,10 +1071,10 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                 ) {
                     Text(
                         text = stance,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0369A1),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -1096,9 +1096,9 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                                     append("${m.label}: ${m.value}")
                                     if (m.trend.isNotBlank()) append(" (${m.trend})")
                                 },
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = Color(0xFF1E293B),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             )
                         }
                     }
@@ -1112,7 +1112,7 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("セクター:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    Text("セクター:", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
                     overview.sectors.forEach { s ->
                         val style = sectorChipStyle(s.tone)
                         Surface(
@@ -1122,23 +1122,23 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                         ) {
                             Text(
                                 text = "${style.icon} ${s.sector}: ${s.rating}",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = style.fg,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             )
                         }
                     }
                 }
             }
             if (overview.highlights.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     overview.highlights.forEach { h ->
                         Text(
                             text = "• $h",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = Color(0xFF334155),
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                            color = Color(0xFF1E293B),
                         )
                     }
                 }
@@ -1151,7 +1151,7 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("検証:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    Text("検証:", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
                     overview.reviews.forEach { rv ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -1160,9 +1160,9 @@ private fun ReportOverviewSummaryCard(overview: ReportOverview) {
                         ) {
                             Text(
                                 text = "${rv.symbol} ${rv.outcome}",
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 color = Color(0xFF334155),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
                     }
