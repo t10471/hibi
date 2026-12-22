@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
 import { ScoreBreakdownBar } from './components/ScoreBreakdownBar';
 import { ScenarioPlanPatch, StepEditorModal } from './components/StepEditorModal';
 import { db } from './firebase';
@@ -22,6 +22,76 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
   const [geminiUrlDraft, setGeminiUrlDraft] = useState('');
   const [geminiUrlError, setGeminiUrlError] = useState<string | null>(null);
   const [editingStepsScenario, setEditingStepsScenario] = useState<StockScenario | null>(null);
+  const [activeRequestsBySymbol, setActiveRequestsBySymbol] = useState<Record<string, 'PENDING' | 'RUNNING'>>({});
+  const [requestErrorsBySymbol, setRequestErrorsBySymbol] = useState<Record<string, string>>({});
+  const [submittingSymbol, setSubmittingSymbol] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = query(
+      collection(db, 'stock_analysis_requests'),
+      where('status', 'in', ['PENDING', 'RUNNING'])
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const next: Record<string, 'PENDING' | 'RUNNING'> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          const sym = String(data.symbol || '').trim().toUpperCase();
+          const st = String(data.status || '').toUpperCase();
+          if (sym && (st === 'PENDING' || st === 'RUNNING')) {
+            next[sym] = st;
+          }
+        });
+        setActiveRequestsBySymbol(next);
+      },
+      (err) => console.warn('Failed to listen stock_analysis_requests:', err)
+    );
+    return () => unsub();
+  }, []);
+
+  const handleRequestRealtimeAnalysis = async (sc: StockScenario) => {
+    if (!sc.id || !sc.symbol) return;
+    const sym = sc.symbol.trim().toUpperCase();
+    if (activeRequestsBySymbol[sym] || submittingSymbol === sym) return;
+    setSubmittingSymbol(sym);
+    setRequestErrorsBySymbol((prev) => {
+      if (!prev[sym]) return prev;
+      const next = { ...prev };
+      delete next[sym];
+      return next;
+    });
+    try {
+      const reqRef = await addDoc(collection(db, 'stock_analysis_requests'), {
+        symbol: sym,
+        scenarioId: sc.id,
+        status: 'PENDING',
+        requestedAt: new Date().toISOString(),
+        source: 'web',
+      });
+      const unsubReq = onSnapshot(reqRef, (snap) => {
+        const d = snap.data();
+        if (!d) return;
+        const st = String(d.status || '').toUpperCase();
+        if (st === 'ERROR') {
+          setRequestErrorsBySymbol((prev) => ({
+            ...prev,
+            [sym]: String(d.error || '不明なエラーが発生しました'),
+          }));
+          unsubReq();
+        } else if (st === 'DONE') {
+          unsubReq();
+        }
+      });
+    } catch (err: any) {
+      setRequestErrorsBySymbol((prev) => ({
+        ...prev,
+        [sym]: String(err?.message || err),
+      }));
+    } finally {
+      setSubmittingSymbol(null);
+    }
+  };
 
   const counts = useMemo(() => {
     const c = { ALL: scenarios.length, FULL_BUY: 0, BUY_OPPORTUNITY: 0, HOLDING: 0, WATCH: 0, ARCHIVED: 0 };
@@ -347,9 +417,133 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                         />
                       </div>
                     )}
+                    {sc.realtimeAnalyses && sc.realtimeAnalyses.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          background: '#eff6ff',
+                          border: '1px solid #bfdbfe',
+                          borderRadius: 6,
+                          padding: '8px 10px',
+                          display: 'grid',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ fontSize: 11, fontWeight: 'bold', color: '#1e40af' }}>
+                          ⚡ リアルタイム再分析（追記 {sc.realtimeAnalyses.length}件・次回定期実行でクリア）
+                        </div>
+                        {[...sc.realtimeAnalyses].reverse().map((rt, rIdx) => {
+                          const rtBadge = verdictBadgeMeta(rt.verdict);
+                          const timeLabel =
+                            rt.analyzedAtLabel ||
+                            (rt.analyzedAt ? rt.analyzedAt.slice(5, 16).replace('T', ' ') : '');
+                          return (
+                            <div
+                              key={rt.id || `rt_${rIdx}`}
+                              style={{
+                                background: 'white',
+                                border: '1px solid #dbeafe',
+                                borderRadius: 6,
+                                padding: '8px 10px',
+                                display: 'grid',
+                                gap: 6,
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+                                <span style={{ fontWeight: 'bold', color: '#1e40af' }}>🕒 {timeLabel}</span>
+                                <span
+                                  style={{
+                                    padding: '1px 7px',
+                                    borderRadius: 999,
+                                    background: rtBadge.bg,
+                                    color: rtBadge.color,
+                                    border: `1px solid ${rtBadge.border}`,
+                                    fontWeight: 'bold',
+                                  }}
+                                >
+                                  {rtBadge.label}
+                                </span>
+                                {rt.currentPrice && (
+                                  <span style={{ color: '#0f172a', fontWeight: 'bold' }}>
+                                    {rt.currentPrice}
+                                  </span>
+                                )}
+                              </div>
+                              {rt.oneLiner && (
+                                <div style={{ fontSize: 12, color: '#0f172a', fontWeight: 500 }}>
+                                  {rt.oneLiner}
+                                </div>
+                              )}
+                              <ScoreBreakdownBar
+                                gates={rt.gates}
+                                priceZone={rt.priceZone}
+                                priceDiffPct={rt.priceDiffPct}
+                                targetBuyUpper={rt.targetBuyUpper}
+                                technicalSignals={rt.technicalSignals}
+                                actionSuggestion={rt.actionSuggestion}
+                                verdict={rt.verdict}
+                                allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
+                                entryTier={rt.entryTier}
+                                gateBlocked={rt.gateBlocked}
+                                gateReasons={rt.gateReasons}
+                                fearBypass={rt.fearBypass}
+                                fearBypassReason={rt.fearBypassReason}
+                                onOpenGuide={onOpenGuide}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {st !== 'ARCHIVED' && (() => {
+                      const symKey = sc.symbol.trim().toUpperCase();
+                      const reqStatus = activeRequestsBySymbol[symKey];
+                      const busy = Boolean(reqStatus) || submittingSymbol === symKey;
+                      const label =
+                        reqStatus === 'RUNNING'
+                          ? '⚡ 分析中...'
+                          : reqStatus === 'PENDING' || submittingSymbol === symKey
+                          ? '⏳ 待機中...'
+                          : '⚡ 今すぐ再分析';
+                      return (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRequestRealtimeAnalysis(sc)}
+                          title="ローカルMacでyfinance+19種テクニカル+Neonによるリアルタイム再分析を実行し追記します"
+                          style={{
+                            background: busy ? '#dbeafe' : '#0284c7',
+                            color: busy ? '#1e40af' : 'white',
+                            border: 'none',
+                            borderRadius: 4,
+                            padding: '5px 12px',
+                            fontSize: 12,
+                            fontWeight: 'bold',
+                            cursor: busy ? 'wait' : 'pointer',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })()}
+                    {requestErrorsBySymbol[sc.symbol.trim().toUpperCase()] && (
+                      <div
+                        style={{
+                          width: '100%',
+                          fontSize: 11,
+                          color: '#991b1b',
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          borderRadius: 4,
+                          padding: '4px 8px',
+                        }}
+                      >
+                        ⚠️ 再分析エラー: {requestErrorsBySymbol[sc.symbol.trim().toUpperCase()]}
+                      </div>
+                    )}
                     <a
                       href={`https://www.google.com/finance/quote/${encodeURIComponent(sc.symbol)}:${encodeURIComponent(sc.market)}`}
                       target="_blank"

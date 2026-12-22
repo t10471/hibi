@@ -47,6 +47,28 @@ export interface TechnicalSignal {
   category?: string;
 }
 
+export interface RealtimeAnalysisEntry {
+  id?: string;
+  analyzedAt?: string;
+  analyzedAtLabel?: string;
+  requestedAt?: string;
+  verdict: ActionVerdict;
+  oneLiner: string;
+  currentPrice?: string;
+  targetBuyUpper?: string;
+  priceDiffPct?: number;
+  priceZone?: PriceZone;
+  gates?: SimpleGates;
+  gateBlocked?: boolean;
+  gateReasons?: string[];
+  entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
+  fearBypass?: boolean;
+  fearBypassReason?: string;
+  technicalSignals?: TechnicalSignal[];
+  actionSuggestion?: string;
+  model?: string;
+}
+
 export interface StockScenario {
   id?: string;
   symbol: string;         // 例: "NFLX", "7203"
@@ -80,6 +102,7 @@ export interface StockScenario {
   latestFearBypass?: boolean;
   latestFearBypassReason?: string;
   latestCheckedAt?: string;
+  realtimeAnalyses?: RealtimeAnalysisEntry[];
   createdAt?: string;
 }
 

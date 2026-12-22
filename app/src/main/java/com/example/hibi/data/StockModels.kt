@@ -48,6 +48,29 @@ data class TechnicalSignal(
 )
 
 @Serializable
+data class RealtimeAnalysisEntry(
+    val id: String = "",
+    val analyzedAt: String = "",
+    val analyzedAtLabel: String = "",
+    val requestedAt: String = "",
+    val verdict: String = "WAIT",
+    val oneLiner: String = "",
+    val currentPrice: String = "",
+    val targetBuyUpper: String? = null,
+    val priceDiffPct: Double? = null,
+    val priceZone: String? = null,
+    val gates: SimpleGates? = null,
+    val gateBlocked: Boolean = false,
+    val gateReasons: List<String> = emptyList(),
+    val entryTier: String? = null,
+    val fearBypass: Boolean = false,
+    val fearBypassReason: String? = null,
+    val technicalSignals: List<TechnicalSignal> = emptyList(),
+    val actionSuggestion: String? = null,
+    val model: String = "",
+)
+
+@Serializable
 data class StockTrade(
     val id: String = "",
     val tradeDate: String = "",
@@ -98,6 +121,7 @@ data class StockScenario(
     val latestFearBypass: Boolean = false,
     val latestFearBypassReason: String? = null,
     val latestCheckedAt: String? = null,
+    val realtimeAnalyses: List<RealtimeAnalysisEntry> = emptyList(),
     val createdAt: String = "",
 ) {
     /** Google Finance の該当銘柄ページへの直リンク */

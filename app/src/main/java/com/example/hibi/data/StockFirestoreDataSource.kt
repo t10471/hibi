@@ -338,6 +338,41 @@ class StockFirestoreDataSource {
             )
     }
 
+    fun observeActiveRealtimeRequests(onUpdate: (Map<String, String>) -> Unit): ListenerRegistration =
+        Firebase.firestore.collection("stock_analysis_requests")
+            .whereIn("status", listOf("PENDING", "RUNNING"))
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Realtime requests listen failed.", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val map = mutableMapOf<String, String>()
+                    snapshot.documents.forEach { doc ->
+                        val sym = (doc.getString("symbol") ?: "").trim().uppercase()
+                        val st = (doc.getString("status") ?: "").trim().uppercase()
+                        if (sym.isNotEmpty() && (st == "PENDING" || st == "RUNNING")) {
+                            map[sym] = st
+                        }
+                    }
+                    onUpdate(map)
+                }
+            }
+
+    fun requestRealtimeAnalysis(scenarioId: String, symbol: String) {
+        val sym = symbol.trim().uppercase()
+        if (sym.isEmpty() || scenarioId.isBlank()) return
+        Firebase.firestore.collection("stock_analysis_requests").add(
+            mapOf(
+                "symbol" to sym,
+                "scenarioId" to scenarioId,
+                "status" to "PENDING",
+                "requestedAt" to Instant.now().toString(),
+                "source" to "android",
+            )
+        )
+    }
+
     private companion object {
         const val TAG = "StockFirestoreSource"
     }

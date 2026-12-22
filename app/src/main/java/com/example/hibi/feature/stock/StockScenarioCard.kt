@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import com.example.hibi.data.BuyStep
 import com.example.hibi.data.StockScenario
 import com.example.hibi.data.extractCurrentPrice
@@ -59,6 +60,8 @@ import com.example.hibi.data.extractCurrentPrice
 @Composable
 internal fun StockScenarioCard(
     scenario: StockScenario,
+    realtimeRequestStatus: String? = null,
+    onRequestRealtimeAnalysis: () -> Unit = {},
     onToggleStep: (Int) -> Unit,
     onUpdatePlan: (String, String, List<BuyStep>) -> Unit = { _, _, _ -> },
     onUpdateStatus: (String) -> Unit,
@@ -315,6 +318,120 @@ internal fun StockScenarioCard(
                             onOpenGuide = onOpenGuide,
                         )
                     }
+                }
+            }
+
+            if (scenario.realtimeAnalyses.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFEFF6FF),
+                    border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "⚡ リアルタイム再分析（追記 ${scenario.realtimeAnalyses.size}件・次回定期実行でクリア）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1E40AF),
+                        )
+                        scenario.realtimeAnalyses.asReversed().forEach { rt ->
+                            val rtMeta = verdictUiMeta(rt.verdict)
+                            val timeLabel = rt.analyzedAtLabel.ifBlank {
+                                rt.analyzedAt.take(16).replace("T", " ")
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFDBEAFE)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "🕒 $timeLabel",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1E40AF),
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = rtMeta.bgColor,
+                                            border = BorderStroke(1.dp, rtMeta.borderColor),
+                                        ) {
+                                            Text(
+                                                text = rtMeta.badgeLabel,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = rtMeta.fgColor,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        if (rt.currentPrice.isNotBlank()) {
+                                            Text(
+                                                text = rt.currentPrice,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                    if (rt.oneLiner.isNotBlank()) {
+                                        Text(
+                                            text = rt.oneLiner,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    ScoreBreakdownView(
+                                        score = null,
+                                        breakdown = null,
+                                        gates = rt.gates,
+                                        priceZone = rt.priceZone,
+                                        priceDiffPct = rt.priceDiffPct,
+                                        targetBuyUpper = rt.targetBuyUpper,
+                                        technicalSignals = rt.technicalSignals,
+                                        actionSuggestion = rt.actionSuggestion,
+                                        verdict = rt.verdict,
+                                        allStepsDone = scenario.steps.isNotEmpty() && scenario.steps.all { it.isDone },
+                                        gateBlocked = rt.gateBlocked,
+                                        gateReasons = rt.gateReasons,
+                                        fearBypass = rt.fearBypass,
+                                        fearBypassReason = rt.fearBypassReason,
+                                        onOpenGuide = onOpenGuide,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (effStatus != "ARCHIVED") {
+                Spacer(modifier = Modifier.height(6.dp))
+                val isBusy = realtimeRequestStatus != null
+                val btnLabel = when (realtimeRequestStatus) {
+                    "RUNNING" -> "⚡ ローカル分析中..."
+                    "PENDING" -> "⏳ ローカル待機中..."
+                    else -> "⚡ 今すぐ再分析（追記）"
+                }
+                OutlinedButton(
+                    onClick = onRequestRealtimeAnalysis,
+                    enabled = !isBusy,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(btnLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

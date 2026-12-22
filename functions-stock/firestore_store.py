@@ -301,6 +301,7 @@ def load_active_scenarios(
     db: Any,
     market_filter: str = "all",
     include_market_data: bool = False,
+    symbol_filter: str | None = None,
 ) -> dict[str, Any]:
     """Load and classify active (non-ARCHIVED) scenarios from Firestore.
 
@@ -308,10 +309,12 @@ def load_active_scenarios(
         market_filter: 'all', 'jp' (Tokyo equities), or 'us' (US/non-JP equities).
         include_market_data: When True, fetch deterministic daily OHLCV/RSI/knife
             snapshots via yfinance and inject them into each scenario's prompt block.
+        symbol_filter: Optional single ticker (e.g. '6506', 'VRT') to fetch/build only that stock.
     """
     from market_data import classify_market, fetch_daily_snapshot, format_daily_snapshot_text
 
     mkt_filter = (market_filter or "all").lower().strip()
+    sym_filter = normalize_symbol_key(symbol_filter) if symbol_filter else ""
     scenario_docs = list(db.collection("stock_scenarios").stream())
     holding_lines: list[str] = []
     watch_lines: list[str] = []
@@ -352,6 +355,8 @@ def load_active_scenarios(
             )
 
         if mkt_filter in ("jp", "us") and classify_market(symbol, market) != mkt_filter:
+            continue
+        if sym_filter and normalize_symbol_key(symbol) != sym_filter:
             continue
 
         active_count += 1

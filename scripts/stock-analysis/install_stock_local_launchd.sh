@@ -80,5 +80,42 @@ WEEKLY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><inte
 install_agent "com.hibi.stock-daily-jp-local" "daily" "jp" "$JP_DAILY_CAL"
 install_agent "com.hibi.stock-daily-us-local" "daily" "us" "$US_DAILY_CAL"
 install_agent "com.hibi.stock-weekly-local" "weekly" "" "$WEEKLY_CAL"
-echo "Logs: ${LOG_DIR}/com.hibi.stock-*-local.log"
+
+# Always-on Firestore listener for on-demand realtime single-stock reanalysis
+WORKER_RUNNER="$SCRIPT_DIR/run_stock_realtime_worker.sh"
+WORKER_LABEL="com.hibi.stock-realtime-worker"
+WORKER_PLIST="$HOME/Library/LaunchAgents/${WORKER_LABEL}.plist"
+chmod +x "$WORKER_RUNNER"
+
+cat > "$WORKER_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${WORKER_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>${WORKER_RUNNER}</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>${LOG_DIR}/${WORKER_LABEL}.log</string>
+  <key>StandardErrorPath</key>
+  <string>${LOG_DIR}/${WORKER_LABEL}.err.log</string>
+</dict>
+</plist>
+EOF
+
+launchctl bootout "gui/$(id -u)/${WORKER_LABEL}" >/dev/null 2>&1 || true
+launchctl bootstrap "gui/$(id -u)" "$WORKER_PLIST"
+echo "[OK] Installed and started ${WORKER_PLIST}"
+
+echo "Logs: ${LOG_DIR}/com.hibi.stock-*.log"
 echo "Note: To avoid duplicate runs with Cloud Functions, pause cloud automation in hibi (stock_settings/automation.enabled = false)."

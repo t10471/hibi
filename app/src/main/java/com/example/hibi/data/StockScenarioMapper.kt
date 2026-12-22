@@ -71,6 +71,7 @@ object StockScenarioMapper {
             latestFearBypass = data["latestFearBypass"] as? Boolean ?: false,
             latestFearBypassReason = data["latestFearBypassReason"] as? String,
             latestCheckedAt = data["latestCheckedAt"] as? String,
+            realtimeAnalyses = parseRealtimeAnalyses(data["realtimeAnalyses"]),
             createdAt = createdAt,
         )
     }.getOrNull()
@@ -85,6 +86,36 @@ object StockScenarioMapper {
                 name = name,
                 kind = (m["kind"] as? String)?.uppercase()?.trim().orEmpty().ifEmpty { "NEUTRAL" },
                 category = (m["category"] as? String)?.uppercase()?.trim().orEmpty(),
+            )
+        }
+    }
+
+    fun parseRealtimeAnalyses(raw: Any?): List<RealtimeAnalysisEntry> {
+        val list = raw as? List<*> ?: return emptyList()
+        return list.mapNotNull { entry ->
+            val m = entry as? Map<*, *> ?: return@mapNotNull null
+            val verdict = (m["verdict"] as? String)?.trim().orEmpty()
+            if (verdict.isEmpty()) return@mapNotNull null
+            RealtimeAnalysisEntry(
+                id = m["id"] as? String ?: "",
+                analyzedAt = m["analyzedAt"] as? String ?: "",
+                analyzedAtLabel = m["analyzedAtLabel"] as? String ?: "",
+                requestedAt = m["requestedAt"] as? String ?: "",
+                verdict = verdict,
+                oneLiner = m["oneLiner"] as? String ?: "",
+                currentPrice = m["currentPrice"] as? String ?: "",
+                targetBuyUpper = m["targetBuyUpper"] as? String,
+                priceDiffPct = (m["priceDiffPct"] as? Number)?.toDouble(),
+                priceZone = m["priceZone"] as? String,
+                gates = parseSimpleGates(m["gates"]),
+                gateBlocked = m["gateBlocked"] as? Boolean ?: false,
+                gateReasons = (m["gateReasons"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
+                entryTier = m["entryTier"] as? String,
+                fearBypass = m["fearBypass"] as? Boolean ?: false,
+                fearBypassReason = m["fearBypassReason"] as? String,
+                technicalSignals = parseTechnicalSignals(m["technicalSignals"]),
+                actionSuggestion = m["actionSuggestion"] as? String,
+                model = m["model"] as? String ?: "",
             )
         }
     }

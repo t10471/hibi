@@ -31,6 +31,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private var reportsListener: ListenerRegistration? = null
     private var tradesListener: ListenerRegistration? = null
     private var automationListener: ListenerRegistration? = null
+    private var realtimeReqListener: ListenerRegistration? = null
 
     val scenarios: StateFlow<List<StockScenario>> =
         repo.scenarios.stateIn(
@@ -67,6 +68,9 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
     private val _automationSettings = MutableStateFlow(StockAutomationSettings())
     val automationSettings: StateFlow<StockAutomationSettings> = _automationSettings.asStateFlow()
 
+    private val _activeRealtimeRequests = MutableStateFlow<Map<String, String>>(emptyMap())
+    val activeRealtimeRequests: StateFlow<Map<String, String>> = _activeRealtimeRequests.asStateFlow()
+
     init {
         StockScheduler.ensureDailySchedule(context)
         scenariosListener = remoteStore.observeScenarios { remoteList ->
@@ -81,6 +85,7 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         reportsListener = remoteStore.observeReports { _reports.value = it }
         tradesListener = remoteStore.observeTrades { _trades.value = it }
         automationListener = remoteStore.observeAutomationSettings { _automationSettings.value = it }
+        realtimeReqListener = remoteStore.observeActiveRealtimeRequests { _activeRealtimeRequests.value = it }
     }
 
     override fun onCleared() {
@@ -90,6 +95,13 @@ class StockViewModel(app: Application) : AndroidViewModel(app) {
         reportsListener?.remove()
         tradesListener?.remove()
         automationListener?.remove()
+        realtimeReqListener?.remove()
+    }
+
+    fun requestRealtimeAnalysis(scenarioId: String, symbol: String) {
+        val sym = symbol.trim().uppercase()
+        if (_activeRealtimeRequests.value.containsKey(sym)) return
+        remoteStore.requestRealtimeAnalysis(scenarioId, sym)
     }
 
     fun saveApiKey(key: String) {

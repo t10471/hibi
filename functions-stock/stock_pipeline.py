@@ -310,6 +310,7 @@ def run_daily(
                 "latestVerdict": v["verdict"],
                 "latestVerdictReason": v["oneLiner"],
                 "latestCheckedAt": date_str,
+                "realtimeAnalyses": [],
             }
             if symbol_to_status.get(sym_u) == "HOLDING":
                 patch["status"] = "HOLDING"
@@ -391,6 +392,164 @@ def run_daily(
         f"go={go_count}, sell={sell_count}, trim={trim_count}, extra_candidates={len(extra_candidates)})."
     )
     send_go_alert_push(db, go_count, sell_count=sell_count, trim_count=trim_count)
+
+
+def run_single_symbol_realtime(
+    db: Any,
+    action_gemini: GeminiClient,
+    symbol: str,
+    scenario_id: str | None = None,
+    requested_at: str | None = None,
+    usd_to_jpy: float = DEFAULT_USD_TO_JPY,
+    include_market_data: bool = True,
+) -> dict[str, Any]:
+    """Run on-demand single-symbol 3-gate + price-zone + technical analysis and APPEND to realtimeAnalyses.
+
+    Does NOT overwrite existing scheduled `latest*` fields; scheduled `run_daily` clears `realtimeAnalyses`.
+    """
+    now = now_jst()
+    ts_label = now.strftime("%Y年%m月%d日 (%a) %H:%M JST")
+    utc_now = dt.datetime.now(dt.timezone.utc).isoformat()
+    sym_u = normalize_symbol_key(symbol)
+    if not sym_u:
+        raise ValueError("symbol is required for realtime analysis")
+
+    ctx = load_active_scenarios(
+        db,
+        market_filter="all",
+        include_market_data=include_market_data,
+        symbol_filter=sym_u,
+    )
+    holding_lines: list[str] = ctx["holding_lines"]
+    watch_lines: list[str] = ctx["watch_lines"]
+    symbol_to_doc_ref: dict[str, Any] = ctx["symbol_to_doc_ref"]
+    symbol_to_snapshot: dict[str, dict[str, Any]] = ctx.get("symbol_to_snapshot", {})
+    symbol_to_all_steps_done: dict[str, bool] = ctx.get("symbol_to_all_steps_done", {})
+
+    ref = symbol_to_doc_ref.get(sym_u)
+    if ref is None and scenario_id:
+        ref = db.collection("stock_scenarios").document(scenario_id)
+    if ref is None or (not holding_lines and not watch_lines):
+        raise ValueError(f"Active scenario not found for symbol={sym_u}")
+
+    gatekeeper_skill = load_skill_prompt("stock-risk-gatekeeper")
+    knowledge_text, _ = load_active_knowledge(db)
+    knowledge_section = (
+        f"## 投資原則・蓄積ナレッジ（判定時に必ず考慮すること）\n{knowledge_text}\n\n"
+        if knowledge_text
+        else ""
+    )
+    channel_briefs = load_recent_channel_briefs(db, max_age_hours=72, max_items=3, max_chars=1200)
+    channel_section = (
+        "## 参考YouTubeチャンネルの最新解説（補助参考）\n"
+        f"{channel_briefs}\n\n"
+        if channel_briefs
+        else ""
+    )
+    target_block = "\n\n".join(holding_lines + watch_lines)
+    is_holding = bool(holding_lines)
+
+    prompt = (
+        f"リアルタイム再分析の基準日時: {ts_label}\n"
+        f"対象銘柄: {sym_u}（{'保有中' if is_holding else '注目中 / WATCH'}）\n\n"
+        "付与された【yfinance確定データ】を最優先の一次数値として採用し、"
+        "Web検索で最新の決算・ガイダンス・悪材料・3営業日以内の個別イベント・直近ニュースを確認して、"
+        "『3つの除外ゲート（前提・イベント・落ちるナイフ） × 買いたい金額との比較』で現在のリアルタイム判定を行ってください。\n"
+        "※100点スコア制は廃止済みです。点数は出力せず、簡潔な結論＋末尾の ```json ... ``` ブロックのみ出力してください。\n\n"
+        f"{knowledge_section}"
+        f"{channel_section}"
+        f"## 対象銘柄シナリオ\n{target_block}\n\n"
+        "## 出力ルール\n"
+        "- 1) 3つの除外ゲート（`premise` / `event` / `knife`）を `OK` / `NG` で判定。いずれか1つでも `NG` なら買わない（`premise=NG` は保有中=`SELL`/未保有=`DROP`、`event` または `knife` の `NG` は `HOLD`/`WATCH`）。\n"
+        "- 2) 3ゲート全通過時、`targetBuyUpper` との乖離率 `priceDiffPct` で `IN_ZONE` (<=0% → BUY/ADD) / `NEAR_ZONE` (0〜+3% → BUY/ADD) / `ABOVE_ZONE` (>+3% → HOLD/WATCH) を決定。\n"
+        "- 3) `oneLiner` に **『現在株価（買いたい金額上限比 ±X.X%）｜3ゲート状態・検出シグナルと具体的な今すぐのアクション』** を1〜2文で記載。\n\n"
+        "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください：\n"
+        "```json\n"
+        "{\n"
+        '  "actions": [\n'
+        "    {\n"
+        f'      "symbol": "{sym_u}",\n'
+        f'      "status": "{"HOLDING" if is_holding else "WATCH"}",\n'
+        '      "verdict": "ADD または HOLD または TRIM または SELL または BUY または WATCH または DROP",\n'
+        '      "currentPrice": "例: 4,412円 (+7.85%)",\n'
+        '      "targetBuyUpper": "例: 3,900円",\n'
+        '      "priceDiffPct": 13.13,\n'
+        '      "priceZone": "IN_ZONE または NEAR_ZONE または ABOVE_ZONE",\n'
+        '      "gates": {"premise": "OK", "event": "OK", "knife": "OK"},\n'
+        '      "fearBypass": false,\n'
+        '      "fearBypassReason": "",\n'
+        '      "oneLiner": "簡潔な結論"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "```"
+    )
+
+    raw_text, meta = action_gemini.generate(gatekeeper_skill, prompt)
+    record_usage_to_firestore(db, meta, usd_to_jpy=usd_to_jpy)
+
+    verdicts, _ = parse_action_payload(raw_text, base_date=now.date())
+    matched = None
+    for v in verdicts:
+        if normalize_symbol_key(v["symbol"]) == sym_u:
+            matched = v
+            break
+    if matched is None and verdicts:
+        matched = verdicts[0]
+    if matched is None:
+        raise RuntimeError(f"Failed to parse realtime analysis JSON for {sym_u}")
+
+    snap = symbol_to_snapshot.get(sym_u)
+    if snap and "technicalSignals" in snap:
+        matched["technicalSignals"] = snap["technicalSignals"]
+    all_done = bool(symbol_to_all_steps_done.get(sym_u, False))
+    if all_done and matched.get("verdict") in {"BUY", "ADD", "GO"}:
+        matched["verdict"] = "HOLD"
+        matched["entryTier"] = "WAIT"
+    if "gates" in matched:
+        suggestion = compute_action_suggestion(
+            verdict=matched["verdict"],
+            gates=matched.get("gates"),
+            price_zone=matched.get("priceZone"),
+            gate_blocked=bool(matched.get("gateBlocked")),
+            gate_reasons=matched.get("gateReasons"),
+            technical_signals=matched.get("technicalSignals"),
+            all_steps_done=all_done,
+        )
+        if suggestion:
+            matched["actionSuggestion"] = suggestion
+
+    entry: dict[str, Any] = {
+        "id": f"rt_{now.strftime('%Y%m%d_%H%M%S')}",
+        "analyzedAt": utc_now,
+        "analyzedAtLabel": now.strftime("%m/%d %H:%M"),
+        "requestedAt": requested_at or utc_now,
+        "verdict": matched["verdict"],
+        "oneLiner": matched.get("oneLiner", ""),
+        "currentPrice": matched.get("currentPrice", ""),
+        "targetBuyUpper": matched.get("targetBuyUpper", ""),
+        "priceDiffPct": matched.get("priceDiffPct"),
+        "priceZone": matched.get("priceZone", ""),
+        "gates": matched.get("gates"),
+        "gateBlocked": bool(matched.get("gateBlocked", False)),
+        "gateReasons": matched.get("gateReasons") or [],
+        "entryTier": matched.get("entryTier", ""),
+        "fearBypass": bool(matched.get("fearBypass", False)),
+        "fearBypassReason": matched.get("fearBypassReason", ""),
+        "technicalSignals": matched.get("technicalSignals") or [],
+        "actionSuggestion": matched.get("actionSuggestion", ""),
+        "model": meta.get("modelVersion", ""),
+    }
+
+    existing_doc = ref.get().to_dict() or {}
+    existing_list = [x for x in (existing_doc.get("realtimeAnalyses") or []) if isinstance(x, dict)]
+    updated_list = (existing_list + [entry])[-10:]
+    ref.update({"realtimeAnalyses": updated_list})
+    print(
+        f"[OK] Appended realtime analysis for {sym_u} (verdict={entry['verdict']}, "
+        f"price={entry['currentPrice']}, total_appended={len(updated_list)})."
+    )
+    return entry
 
 
 def run_weekly(

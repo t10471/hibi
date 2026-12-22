@@ -53,6 +53,7 @@ fun StockScreen(
     val reports by vm.reports.collectAsStateWithLifecycle()
     val trades by vm.trades.collectAsStateWithLifecycle()
     val automationSettings by vm.automationSettings.collectAsStateWithLifecycle()
+    val activeRealtimeRequests by vm.activeRealtimeRequests.collectAsStateWithLifecycle()
     val currentUsage by GeminiUsageTracker.observeCurrentMonth()
         .collectAsStateWithLifecycle(initialValue = GeminiMonthlyUsage())
     val geminiApiKey by vm.geminiApiKey.collectAsStateWithLifecycle()
@@ -181,8 +182,13 @@ fun StockScreen(
                                 }
 
                                 items(visibleScenarios, key = { it.id }) { scenario ->
+                                    val rtStatus = activeRealtimeRequests[scenario.symbol.trim().uppercase()]
                                     StockScenarioCard(
                                         scenario = scenario,
+                                        realtimeRequestStatus = rtStatus,
+                                        onRequestRealtimeAnalysis = {
+                                            vm.requestRealtimeAnalysis(scenario.id, scenario.symbol)
+                                        },
                                         onToggleStep = { stepNumber -> vm.toggleStepDone(scenario.id, stepNumber) },
                                         onUpdatePlan = { targetPrice, growthScenario, steps ->
                                             vm.updateScenarioPlan(scenario.id, targetPrice, growthScenario, steps)

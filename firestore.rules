@@ -74,6 +74,11 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
 
+    // 株リアルタイム再分析リクエストキュー（ローカルMacワーカー連携）: オーナーのみ閲覧・変更可能
+    match /stock_analysis_requests/{requestId} {
+      allow read, write: if isOwner();
+    }
+
     // 上記以外のすべてのドキュメントへのアクセスを明示的に拒否
     match /{document=**} {
       allow read, write: if false;
