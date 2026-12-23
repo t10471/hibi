@@ -16,10 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -113,22 +117,48 @@ fun StockScreen(
                             EmptyStockView()
                         } else {
                             var statusFilter by remember { mutableStateOf("ALL") }
+                            var marketFilter by remember { mutableStateOf("ALL") }
+                            var searchQuery by remember { mutableStateOf("") }
+                            val isJpStock: (StockScenario) -> Boolean = { sc ->
+                                val m = sc.market.trim().uppercase()
+                                val s = sc.symbol.trim().uppercase()
+                                m == "TYO" || m == "JP" || Regex("^\\d{3,4}[A-Z]?$").matches(s)
+                            }
+                            val usCount = scenarios.count { !isJpStock(it) }
+                            val jpCount = scenarios.count { isJpStock(it) }
                             val fullBuyCount = scenarios.count { it.isFullBuyOpportunity }
                             val buyOpportunityCount = scenarios.count { it.isBuyOpportunity }
                             val holdingCount = scenarios.count { it.effectiveStatus == "HOLDING" }
                             val watchCount = scenarios.count { it.effectiveStatus == "WATCH" }
                             val archivedCount = scenarios.count { it.effectiveStatus == "ARCHIVED" }
-                            val visibleScenarios = remember(scenarios, statusFilter) {
+                            val visibleScenarios = remember(scenarios, statusFilter, marketFilter, searchQuery) {
                                 val order = mapOf("HOLDING" to 0, "WATCH" to 1, "ARCHIVED" to 2)
+                                val q = searchQuery.trim().lowercase()
+                                val base = scenarios.filter { sc ->
+                                    val isJp = isJpStock(sc)
+                                    val marketOk = when (marketFilter) {
+                                        "JP" -> isJp
+                                        "US" -> !isJp
+                                        else -> true
+                                    }
+                                    val queryOk = if (q.isEmpty()) {
+                                        true
+                                    } else {
+                                        "${sc.symbol} ${sc.name} ${sc.market} ${sc.summary} ${sc.growthScenario}"
+                                            .lowercase()
+                                            .contains(q)
+                                    }
+                                    marketOk && queryOk
+                                }
                                 when (statusFilter) {
-                                    "ALL" -> scenarios.sortedBy { order[it.effectiveStatus] ?: 9 }
-                                    "FULL_BUY" -> scenarios
+                                    "ALL" -> base.sortedBy { order[it.effectiveStatus] ?: 9 }
+                                    "FULL_BUY" -> base
                                         .filter { it.isFullBuyOpportunity }
                                         .sortedByDescending { it.latestScore ?: -1 }
-                                    "BUY_OPPORTUNITY" -> scenarios
+                                    "BUY_OPPORTUNITY" -> base
                                         .filter { it.isBuyOpportunity }
                                         .sortedByDescending { it.latestScore ?: -1 }
-                                    else -> scenarios.filter { it.effectiveStatus == statusFilter }
+                                    else -> base.filter { it.effectiveStatus == statusFilter }
                                 }
                             }
 
@@ -154,6 +184,45 @@ fun StockScreen(
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 fontSize = 12.sp,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = { Text("銘柄名・ティッカーで検索...", fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        trailingIcon = {
+                                            if (searchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { searchQuery = "" }) {
+                                                    Icon(Icons.Filled.Close, contentDescription = "クリア", modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        listOf(
+                                            "ALL" to "全市場 (${scenarios.size})",
+                                            "US" to "🇺🇸 米国 ($usCount)",
+                                            "JP" to "🇯🇵 日本 ($jpCount)",
+                                        ).forEach { (id, label) ->
+                                            FilterChip(
+                                                selected = marketFilter == id,
+                                                onClick = { marketFilter = if (marketFilter == id && id != "ALL") "ALL" else id },
+                                                label = { Text(label, fontSize = 12.sp) },
                                             )
                                         }
                                     }

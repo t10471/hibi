@@ -14,6 +14,8 @@ interface ListPageProps {
 export function ListPage({ onOpenGuide }: ListPageProps) {
   const { scenarios, loading } = useStockScenarios();
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'FULL_BUY' | 'BUY_OPPORTUNITY' | ScenarioStatus>('ALL');
+  const [marketFilter, setMarketFilter] = useState<'ALL' | 'US' | 'JP'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [qtyDraft, setQtyDraft] = useState('');
   const [avgCostDraft, setAvgCostDraft] = useState('');
@@ -93,34 +95,52 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
     }
   };
 
+  const isJpStock = (sc: StockScenario): boolean => {
+    const m = (sc.market || '').trim().toUpperCase();
+    const s = (sc.symbol || '').trim().toUpperCase();
+    return m === 'TYO' || m === 'JP' || /^\d{3,4}[A-Z]?$/.test(s);
+  };
+
   const counts = useMemo(() => {
-    const c = { ALL: scenarios.length, FULL_BUY: 0, BUY_OPPORTUNITY: 0, HOLDING: 0, WATCH: 0, ARCHIVED: 0 };
+    const c = { ALL: scenarios.length, FULL_BUY: 0, BUY_OPPORTUNITY: 0, HOLDING: 0, WATCH: 0, ARCHIVED: 0, US: 0, JP: 0 };
     scenarios.forEach((sc) => {
       c[effectiveStatus(sc)]++;
       if (isFullBuyOpportunity(sc)) c.FULL_BUY++;
       if (isBuyOpportunity(sc)) c.BUY_OPPORTUNITY++;
+      if (isJpStock(sc)) c.JP++;
+      else c.US++;
     });
     return c;
   }, [scenarios]);
 
   const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const base = scenarios.filter((sc) => {
+      if (marketFilter === 'JP' && !isJpStock(sc)) return false;
+      if (marketFilter === 'US' && isJpStock(sc)) return false;
+      if (q) {
+        const hay = `${sc.symbol || ''} ${sc.name || ''} ${sc.market || ''} ${sc.summary || ''} ${sc.growthScenario || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
     if (statusFilter === 'ALL') {
       // Show HOLDING first, then WATCH, then ARCHIVED
       const order: Record<ScenarioStatus, number> = { HOLDING: 0, WATCH: 1, ARCHIVED: 2 };
-      return [...scenarios].sort((a, b) => order[effectiveStatus(a)] - order[effectiveStatus(b)]);
+      return [...base].sort((a, b) => order[effectiveStatus(a)] - order[effectiveStatus(b)]);
     }
     if (statusFilter === 'FULL_BUY') {
-      return scenarios
+      return base
         .filter((sc) => isFullBuyOpportunity(sc))
         .sort((a, b) => (b.latestScore ?? -1) - (a.latestScore ?? -1));
     }
     if (statusFilter === 'BUY_OPPORTUNITY') {
-      return scenarios
+      return base
         .filter((sc) => isBuyOpportunity(sc))
         .sort((a, b) => (b.latestScore ?? -1) - (a.latestScore ?? -1));
     }
-    return scenarios.filter((sc) => effectiveStatus(sc) === statusFilter);
-  }, [scenarios, statusFilter]);
+    return base.filter((sc) => effectiveStatus(sc) === statusFilter);
+  }, [scenarios, statusFilter, marketFilter, searchQuery]);
 
   const handleStatusChange = async (sc: StockScenario, nextStatus: ScenarioStatus) => {
     if (!sc.id) return;
@@ -226,13 +246,87 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <h2 style={{ fontSize: 18, margin: 0 }}>📊 監視・保有シナリオ ({scenarios.length}件)</h2>
+          <h2 style={{ fontSize: 18, margin: 0 }}>
+            📊 監視・保有シナリオ ({filtered.length === scenarios.length ? `${scenarios.length}件` : `${filtered.length} / ${scenarios.length}件`})
+          </h2>
           <span style={{ fontSize: 11, color: '#64748b' }}>※ 状況・購入済はAI分析へ即時反映</span>
         </div>
 
-        {/* ステータスフィルタ（ヘッダー同段にコンパクト配置） */}
+        {/* 検索バー & 米国/日本フィルタ */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="🔍 銘柄名・ティッカー検索..."
+              style={{
+                padding: '6px 28px 6px 10px',
+                borderRadius: 999,
+                border: '1px solid #cbd5e1',
+                fontSize: 12,
+                width: 210,
+                background: 'white',
+                color: '#0f172a',
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="検索をクリア"
+                style={{
+                  position: 'absolute',
+                  right: 6,
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: '2px 4px',
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {(
+              [
+                { id: 'ALL', label: '全市場' },
+                { id: 'US', label: `🇺🇸 米国 (${counts.US})` },
+                { id: 'JP', label: `🇯🇵 日本 (${counts.JP})` },
+              ] as const
+            ).map((m) => {
+              const active = marketFilter === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMarketFilter(active && m.id !== 'ALL' ? 'ALL' : m.id)}
+                  style={{
+                    background: active ? '#0f172a' : '#f1f5f9',
+                    color: active ? 'white' : '#334155',
+                    border: '1px solid ' + (active ? '#0f172a' : '#cbd5e1'),
+                    borderRadius: 999,
+                    padding: '5px 10px',
+                    fontSize: 12,
+                    fontWeight: active ? 'bold' : 500,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+        {/* ステータスフィルタ */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {(
             [
