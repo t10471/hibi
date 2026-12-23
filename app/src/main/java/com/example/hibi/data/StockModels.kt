@@ -67,6 +67,8 @@ data class RealtimeAnalysisEntry(
     val fearBypassReason: String? = null,
     val technicalSignals: List<TechnicalSignal> = emptyList(),
     val actionSuggestion: String? = null,
+    val scheduleEarly: Boolean = false,
+    val nextStepNotifyDate: String? = null,
     val model: String = "",
 )
 
@@ -116,6 +118,8 @@ data class StockScenario(
     val latestTargetBuyUpper: String? = null,
     val latestTechnicalSignals: List<TechnicalSignal> = emptyList(),
     val latestActionSuggestion: String? = null,
+    val latestScheduleEarly: Boolean = false,
+    val latestNextStepNotifyDate: String? = null,
     val latestScore: Int? = null,
     val latestScoreBreakdown: ScoreBreakdown? = null,
     val latestGateBlocked: Boolean = false,
@@ -184,6 +188,8 @@ data class StockReportVerdict(
     val targetBuyUpper: String? = null,
     val technicalSignals: List<TechnicalSignal> = emptyList(),
     val actionSuggestion: String? = null,
+    val scheduleEarly: Boolean = false,
+    val nextStepNotifyDate: String? = null,
     val score: Int? = null,
     val scoreBreakdown: ScoreBreakdown? = null,
     val gateBlocked: Boolean = false,

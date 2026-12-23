@@ -53,6 +53,7 @@ from scenario_parser import (
     MAX_INJECTED_KNOWLEDGE_CHARS,
     MAX_INJECTED_KNOWLEDGE_ITEMS,
     VALID_VERDICTS,
+    apply_schedule_early_downgrade,
     compute_action_suggestion,
     default_split_steps,
     effective_scenario_status,
@@ -224,6 +225,12 @@ def run_daily(
         if all_done and not has_new_steps and v.get("verdict") in {"BUY", "ADD", "GO"}:
             v["verdict"] = "HOLD"
             v["entryTier"] = "WAIT"
+        apply_schedule_early_downgrade(
+            v,
+            existing_steps=symbol_to_existing_steps.get(sym_u),
+            base_date=now.date(),
+            is_holding=(symbol_to_status.get(sym_u) == "HOLDING"),
+        )
         if "gates" in v:
             suggestion = compute_action_suggestion(
                 verdict=v["verdict"],
@@ -233,6 +240,8 @@ def run_daily(
                 gate_reasons=v.get("gateReasons"),
                 technical_signals=v.get("technicalSignals"),
                 all_steps_done=(all_done and not has_new_steps),
+                schedule_early=bool(v.get("scheduleEarly")),
+                next_step_notify_date=str(v.get("nextStepNotifyDate") or ""),
             )
             if suggestion:
                 v["actionSuggestion"] = suggestion
@@ -253,6 +262,8 @@ def run_daily(
                 "targetBuyUpper",
                 "technicalSignals",
                 "actionSuggestion",
+                "scheduleEarly",
+                "nextStepNotifyDate",
                 "score",
                 "scoreBreakdown",
                 "gateBlocked",
@@ -333,6 +344,10 @@ def run_daily(
                 patch["latestTechnicalSignals"] = v["technicalSignals"]
             if "actionSuggestion" in v:
                 patch["latestActionSuggestion"] = v["actionSuggestion"]
+            if "scheduleEarly" in v:
+                patch["latestScheduleEarly"] = bool(v["scheduleEarly"])
+            if "nextStepNotifyDate" in v:
+                patch["latestNextStepNotifyDate"] = str(v["nextStepNotifyDate"] or "")
             if "currentPrice" in v:
                 patch["latestPrice"] = v["currentPrice"]
             if "gateBlocked" in v:
@@ -506,6 +521,12 @@ def run_single_symbol_realtime(
     if all_done and matched.get("verdict") in {"BUY", "ADD", "GO"}:
         matched["verdict"] = "HOLD"
         matched["entryTier"] = "WAIT"
+    apply_schedule_early_downgrade(
+        matched,
+        existing_steps=ctx["symbol_to_existing_steps"].get(sym_u),
+        base_date=now.date(),
+        is_holding=is_holding,
+    )
     if "gates" in matched:
         suggestion = compute_action_suggestion(
             verdict=matched["verdict"],
@@ -515,6 +536,8 @@ def run_single_symbol_realtime(
             gate_reasons=matched.get("gateReasons"),
             technical_signals=matched.get("technicalSignals"),
             all_steps_done=all_done,
+            schedule_early=bool(matched.get("scheduleEarly")),
+            next_step_notify_date=str(matched.get("nextStepNotifyDate") or ""),
         )
         if suggestion:
             matched["actionSuggestion"] = suggestion
@@ -538,6 +561,8 @@ def run_single_symbol_realtime(
         "fearBypassReason": matched.get("fearBypassReason", ""),
         "technicalSignals": matched.get("technicalSignals") or [],
         "actionSuggestion": matched.get("actionSuggestion", ""),
+        "scheduleEarly": bool(matched.get("scheduleEarly", False)),
+        "nextStepNotifyDate": str(matched.get("nextStepNotifyDate") or ""),
         "model": meta.get("modelVersion", ""),
     }
 

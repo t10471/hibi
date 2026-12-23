@@ -630,6 +630,45 @@ class StockPipelineTest(unittest.TestCase):
             compute_action_suggestion("HOLD", ok_gates, "ABOVE_ZONE", False, [], [{"name": "GC", "kind": "BULL"}]),
         )
 
+    def test_schedule_early_downgrade_one_tier(self):
+        import datetime as dt
+        from scenario_parser import apply_schedule_early_downgrade, compute_action_suggestion
+
+        ok_gates = {"premise": "OK", "event": "OK", "knife": "OK"}
+        steps_far = [
+            {"step": 1, "isDone": True, "notifyDate": "2026-12-09"},
+            {"step": 2, "isDone": False, "notifyDate": "2027-01-20"},
+        ]
+        # TRIAL (NEAR_ZONE ADD) + 28 days early -> downgraded to WAIT (HOLD)
+        v_trial = {"verdict": "ADD", "entryTier": "TRIAL", "priceZone": "NEAR_ZONE", "gateBlocked": False}
+        apply_schedule_early_downgrade(v_trial, steps_far, base_date=dt.date(2026, 12, 23), is_holding=True)
+        self.assertTrue(v_trial["scheduleEarly"])
+        self.assertEqual(v_trial["nextStepNotifyDate"], "2027-01-20")
+        self.assertEqual(v_trial["verdict"], "HOLD")
+        self.assertEqual(v_trial["entryTier"], "WAIT")
+        self.assertIn(
+            "時期前",
+            compute_action_suggestion(
+                v_trial["verdict"], ok_gates, "NEAR_ZONE", False, [], [], False,
+                schedule_early=True, next_step_notify_date="2027-01-20",
+            ),
+        )
+
+        # FULL (IN_ZONE ADD) + 28 days early -> downgraded to TRIAL (ADD)
+        v_full = {"verdict": "ADD", "entryTier": "FULL", "priceZone": "IN_ZONE", "gateBlocked": False}
+        apply_schedule_early_downgrade(v_full, steps_far, base_date=dt.date(2026, 12, 23), is_holding=True)
+        self.assertTrue(v_full["scheduleEarly"])
+        self.assertEqual(v_full["verdict"], "ADD")
+        self.assertEqual(v_full["entryTier"], "TRIAL")
+
+        # Within 7 days -> NO downgrade
+        steps_near = [{"step": 1, "isDone": False, "notifyDate": "2026-12-28"}]
+        v_near = {"verdict": "BUY", "entryTier": "FULL", "priceZone": "IN_ZONE", "gateBlocked": False}
+        apply_schedule_early_downgrade(v_near, steps_near, base_date=dt.date(2026, 12, 23), is_holding=False)
+        self.assertFalse(v_near["scheduleEarly"])
+        self.assertEqual(v_near["verdict"], "BUY")
+        self.assertEqual(v_near["entryTier"], "FULL")
+
 
 if __name__ == "__main__":
     unittest.main()

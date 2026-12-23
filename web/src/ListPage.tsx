@@ -406,6 +406,8 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                           targetBuyUpper={sc.latestTargetBuyUpper}
                           technicalSignals={sc.latestTechnicalSignals}
                           actionSuggestion={sc.latestActionSuggestion}
+                          scheduleEarly={sc.latestScheduleEarly}
+                          nextStepNotifyDate={sc.latestNextStepNotifyDate}
                           verdict={sc.latestVerdict}
                           allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
                           entryTier={sc.latestEntryTier}
@@ -481,6 +483,8 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                                 targetBuyUpper={rt.targetBuyUpper}
                                 technicalSignals={rt.technicalSignals}
                                 actionSuggestion={rt.actionSuggestion}
+                                scheduleEarly={rt.scheduleEarly}
+                                nextStepNotifyDate={rt.nextStepNotifyDate}
                                 verdict={rt.verdict}
                                 allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
                                 entryTier={rt.entryTier}

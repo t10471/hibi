@@ -63,6 +63,8 @@ object StockScenarioMapper {
             latestTargetBuyUpper = data["latestTargetBuyUpper"] as? String,
             latestTechnicalSignals = parseTechnicalSignals(data["latestTechnicalSignals"]),
             latestActionSuggestion = data["latestActionSuggestion"] as? String,
+            latestScheduleEarly = data["latestScheduleEarly"] as? Boolean ?: false,
+            latestNextStepNotifyDate = data["latestNextStepNotifyDate"] as? String,
             latestScore = (data["latestScore"] as? Number)?.toInt(),
             latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
             latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
@@ -115,6 +117,8 @@ object StockScenarioMapper {
                 fearBypassReason = m["fearBypassReason"] as? String,
                 technicalSignals = parseTechnicalSignals(m["technicalSignals"]),
                 actionSuggestion = m["actionSuggestion"] as? String,
+                scheduleEarly = m["scheduleEarly"] as? Boolean ?: false,
+                nextStepNotifyDate = m["nextStepNotifyDate"] as? String,
                 model = m["model"] as? String ?: "",
             )
         }

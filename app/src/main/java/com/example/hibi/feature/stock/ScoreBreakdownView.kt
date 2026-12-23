@@ -203,6 +203,8 @@ internal fun ScoreBreakdownView(
     targetBuyUpper: String? = null,
     technicalSignals: List<TechnicalSignal> = emptyList(),
     actionSuggestion: String? = null,
+    scheduleEarly: Boolean = false,
+    nextStepNotifyDate: String? = null,
     verdict: String? = null,
     allStepsDone: Boolean = false,
     gateBlocked: Boolean = false,
@@ -313,6 +315,23 @@ internal fun ScoreBreakdownView(
                         }
                     }
                 }
+
+                if (scheduleEarly) {
+                    val mmdd = nextStepNotifyDate?.takeIf { it.length >= 10 }?.substring(5, 10)?.replace("-", "/")
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFF3E8FF),
+                        border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
+                    ) {
+                        Text(
+                            text = if (mmdd != null) "🗓️ 時期前（予定 $mmdd / 1段下げ）" else "🗓️ 時期前（1段下げ）",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF6B21A8),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
             val resolvedSuggestion = if (allStepsDone) {
                 computeActionSuggestion(verdict, gates, priceZone, isBlocked, gateReasons, technicalSignals, true)
@@ -407,6 +426,7 @@ internal fun ScoreBreakdownView(
                         }
                     }
                 }
+
             }
         }
         return

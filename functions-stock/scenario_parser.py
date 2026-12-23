@@ -229,8 +229,10 @@ def compute_action_suggestion(
     gate_reasons: list[str] | None = None,
     technical_signals: list[dict[str, str]] | None = None,
     all_steps_done: bool = False,
+    schedule_early: bool = False,
+    next_step_notify_date: str = "",
 ) -> str:
-    """Compute a concrete per-stock action suggestion from 3 gates + price zone + technical signals."""
+    """Compute a concrete per-stock action suggestion from 3 gates + price zone + technical signals + schedule timing."""
     v = (verdict or "").upper().strip()
     sigs = technical_signals or []
     has_bull = any(str(s.get("kind", "")).upper() == "BULL" for s in sigs)
@@ -254,6 +256,17 @@ def compute_action_suggestion(
         return "✅ 予定枠(100%)購入完了済み：保有継続（さらに買い増すなら追加ステップを作成）"
 
     zone = (price_zone or "").upper().strip()
+    date_hint = f"予定 {next_step_notify_date}" if next_step_notify_date else "予定時期前"
+    if schedule_early:
+        if zone == "IN_ZONE":
+            if has_bear and not has_bull:
+                return f"🗓️ 時期前（{date_hint}）＋警戒サイン：1段下げて少額打診、または予定時期まで待機"
+            return f"🗓️ 時期前（{date_hint}）のため1段下げ：少額打診(50%目安)、本玉は予定時期まで温存"
+        if zone == "NEAR_ZONE":
+            return f"🗓️ 時期前（{date_hint}）のため1段下げ：見送り（予定時期・買いたい金額まで待機）"
+        if zone == "ABOVE_ZONE":
+            return f"✋ 買わない（高値圏＋時期前：{date_hint}・買いたい金額まで待機）"
+
     if zone == "IN_ZONE":
         if has_bear and not has_bull:
             return "⚖️ 予定枠の半分(50%)で少額打診、または少し下に指値"
@@ -278,6 +291,52 @@ def compute_action_suggestion(
         return "✋ 買わない（買いたい金額まで押し目待ち）"
 
     return ""
+
+
+def apply_schedule_early_downgrade(
+    verdict_item: dict[str, Any],
+    existing_steps: list[dict[str, Any]] | None,
+    base_date: dt.date,
+    is_holding: bool,
+    early_threshold_days: int = 7,
+) -> dict[str, Any]:
+    """Downgrade BUY/ADD verdict by 1 tier if the next unpurchased step's notifyDate is >7 days away.
+
+    - FULL (BUY/ADD) -> TRIAL (BUY/ADD)
+    - TRIAL (BUY/ADD) -> WAIT (HOLD/WATCH)
+    Sets `scheduleEarly` (bool) and `nextStepNotifyDate` (YYYY-MM-DD) on `verdict_item`.
+    """
+    next_notify_str = ""
+    is_early = False
+    for step in existing_steps or []:
+        if not isinstance(step, dict) or step.get("isDone"):
+            continue
+        nd = str(step.get("notifyDate") or "").strip()
+        if nd:
+            next_notify_str = nd
+            try:
+                nd_date = dt.date.fromisoformat(nd[:10])
+                if (nd_date - base_date).days > early_threshold_days:
+                    is_early = True
+            except ValueError:
+                pass
+        break
+
+    verdict_item["scheduleEarly"] = is_early
+    verdict_item["nextStepNotifyDate"] = next_notify_str
+
+    if not is_early or verdict_item.get("gateBlocked"):
+        return verdict_item
+
+    v = str(verdict_item.get("verdict") or "").upper().strip()
+    tier = str(verdict_item.get("entryTier") or "").upper().strip()
+    if v in {"BUY", "ADD", "GO"}:
+        if tier == "FULL":
+            verdict_item["entryTier"] = "TRIAL"
+        elif tier == "TRIAL":
+            verdict_item["entryTier"] = "WAIT"
+            verdict_item["verdict"] = "HOLD" if is_holding else "WATCH"
+    return verdict_item
 
 
 def evaluate_gate_and_tier(

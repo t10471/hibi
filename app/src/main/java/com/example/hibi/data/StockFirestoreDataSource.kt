@@ -83,6 +83,8 @@ class StockFirestoreDataSource {
                                     targetBuyUpper = m["targetBuyUpper"] as? String,
                                     technicalSignals = StockScenarioMapper.parseTechnicalSignals(m["technicalSignals"]),
                                     actionSuggestion = m["actionSuggestion"] as? String,
+                                    scheduleEarly = m["scheduleEarly"] as? Boolean ?: false,
+                                    nextStepNotifyDate = m["nextStepNotifyDate"] as? String,
                                     score = (m["score"] as? Number)?.toInt(),
                                     scoreBreakdown = StockScenarioMapper.parseScoreBreakdown(m["scoreBreakdown"]),
                                     gateBlocked = m["gateBlocked"] as? Boolean ?: false,

@@ -1064,6 +1064,8 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                 targetBuyUpper={v.targetBuyUpper}
                                 technicalSignals={v.technicalSignals}
                                 actionSuggestion={v.actionSuggestion}
+                                scheduleEarly={v.scheduleEarly}
+                                nextStepNotifyDate={v.nextStepNotifyDate}
                                 verdict={v.verdict}
                                 entryTier={v.entryTier}
                                 gateBlocked={v.gateBlocked}

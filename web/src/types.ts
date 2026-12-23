@@ -66,6 +66,8 @@ export interface RealtimeAnalysisEntry {
   fearBypassReason?: string;
   technicalSignals?: TechnicalSignal[];
   actionSuggestion?: string;
+  scheduleEarly?: boolean;
+  nextStepNotifyDate?: string;
   model?: string;
 }
 
@@ -94,6 +96,8 @@ export interface StockScenario {
   latestTargetBuyUpper?: string;
   latestTechnicalSignals?: TechnicalSignal[];
   latestActionSuggestion?: string;
+  latestScheduleEarly?: boolean;
+  latestNextStepNotifyDate?: string;
   latestScore?: number | null;
   latestScoreBreakdown?: ScoreBreakdown | null;
   latestGateBlocked?: boolean;
@@ -118,6 +122,8 @@ export interface StockReportVerdict {
   targetBuyUpper?: string;
   technicalSignals?: TechnicalSignal[];
   actionSuggestion?: string;
+  scheduleEarly?: boolean;
+  nextStepNotifyDate?: string;
   score?: number;
   scoreBreakdown?: ScoreBreakdown;
   gateBlocked?: boolean;

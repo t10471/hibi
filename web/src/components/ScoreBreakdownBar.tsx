@@ -10,6 +10,8 @@ interface ScoreBreakdownBarProps {
   targetBuyUpper?: string;
   technicalSignals?: TechnicalSignal[];
   actionSuggestion?: string;
+  scheduleEarly?: boolean;
+  nextStepNotifyDate?: string;
   verdict?: string;
   allStepsDone?: boolean;
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
@@ -98,6 +100,8 @@ export function ScoreBreakdownBar({
   targetBuyUpper,
   technicalSignals,
   actionSuggestion,
+  scheduleEarly,
+  nextStepNotifyDate,
   verdict,
   allStepsDone,
   gateBlocked,
@@ -179,6 +183,25 @@ export function ScoreBreakdownBar({
               </span>
             );
           })}
+
+          {scheduleEarly && (
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: '#f3e8ff',
+                color: '#6b21a8',
+                border: '1px solid #d8b4fe',
+              }}
+            >
+              🗓️ 時期前
+              {nextStepNotifyDate
+                ? `（予定 ${nextStepNotifyDate.slice(5).replace('-', '/')} / 1段下げ）`
+                : '（1段下げ）'}
+            </span>
+          )}
 
           {fearBypass && !isBlocked && fearBypassReason && (
             <span
