@@ -18,7 +18,7 @@ import {
   USD_TO_JPY,
 } from '../utils/geminiUsage';
 
-type ReportFilter = 'all' | 'daily_action' | 'weekly_screener' | 'daily_market' | 'daily_gatekeeper';
+type ReportFilter = 'all' | 'daily_action' | 'weekly_screener' | 'weekly_review' | 'daily_market' | 'daily_gatekeeper';
 
 function verdictStyle(verdict: string): { label: string; bg: string; color: string; border: string } {
   return verdictBadgeMeta(verdict);
@@ -660,6 +660,7 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
           { id: 'all', label: 'すべて' },
           { id: 'daily_action', label: '🎯 毎朝 売買・Watch判断' },
           { id: 'weekly_screener', label: '🔭 月曜 週次セクター＆候補' },
+          { id: 'weekly_review', label: '🔄 金曜 シナリオ見直し' },
           { id: 'daily_market', label: '🌍 過去 地合い' },
           { id: 'daily_gatekeeper', label: '🛡️ 旧門番' },
         ].map((tab) => {

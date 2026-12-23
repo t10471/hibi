@@ -503,12 +503,17 @@ def default_split_steps(
     ]
 
 
+def _parse_ratio_int(raw: Any) -> int:
+    m = re.search(r"(\d+(?:\.\d+)?)", str(raw or ""))
+    return int(round(float(m.group(1)))) if m else 0
+
+
 def merge_updated_steps(
     existing_steps: Any,
     raw_updated_steps: Any,
     base_date: dt.date | None = None,
 ) -> list[dict[str, Any]] | None:
-    """Preserve already-purchased steps (isDone=True) and replace pending steps."""
+    """Preserve already-purchased steps (isDone=True), replace pending steps, and enforce 100% total ratio."""
     done_steps: list[dict[str, Any]] = []
     for s in existing_steps or []:
         if isinstance(s, dict) and s.get("isDone"):
@@ -516,9 +521,28 @@ def merge_updated_steps(
             copied["step"] = len(done_steps) + 1
             done_steps.append(copied)
 
+    done_total = sum(_parse_ratio_int(s.get("ratio")) for s in done_steps)
+    remaining = max(0, 100 - done_total)
+    if remaining <= 0:
+        return None
+
     pending = normalize_steps(raw_updated_steps, start_index=len(done_steps) + 1, base_date=base_date)
     if not pending:
         return None
+
+    pending_vals = [_parse_ratio_int(s.get("ratio")) for s in pending]
+    pending_total = sum(pending_vals)
+    if pending_total != remaining:
+        if pending_total > 0:
+            scaled = [max(5, int(round(v * remaining / pending_total))) for v in pending_vals]
+        else:
+            base_each = max(5, remaining // len(pending))
+            scaled = [base_each for _ in pending]
+        diff = remaining - sum(scaled)
+        scaled[-1] = max(5, scaled[-1] + diff)
+        for s, val in zip(pending, scaled):
+            s["ratio"] = f"{val}%"
+
     return done_steps + pending
 
 
@@ -601,7 +625,7 @@ def _extract_trailing_json_obj(text: str) -> Any:
     unclosed = re.search(r"```(?:json)?\s*(\{.*|\[.*)$", text, flags=re.DOTALL | re.IGNORECASE)
     raw_tail = unclosed.group(1) if unclosed else ""
     if not raw_tail:
-        unfenced = re.search(r'(\{\s*"(?:actions|newWatchCandidates|learnedKnowledge)"\s*:.*)', text, flags=re.DOTALL)
+        unfenced = re.search(r'(\{\s*"(?:actions|newWatchCandidates|learnedKnowledge|reviews)"\s*:.*)', text, flags=re.DOTALL)
         raw_tail = unfenced.group(1) if unfenced else ""
     if raw_tail:
         cleaned_tail = re.sub(r",\s*([}\]])", r"\1", raw_tail.strip())
@@ -742,6 +766,48 @@ def parse_action_payload(
         candidates.append(cand_obj)
 
     return (actions, candidates)
+
+
+def parse_scenario_review_payload(
+    text: str,
+    base_date: dt.date | None = None,
+) -> list[dict[str, Any]]:
+    """Parse Friday weekly scenario review JSON payload: `{"reviews": [...]}`."""
+    obj = _extract_trailing_json_obj(text)
+    if not isinstance(obj, dict):
+        return []
+    raw_reviews = obj.get("reviews")
+    if not isinstance(raw_reviews, list):
+        return []
+
+    reviews: list[dict[str, Any]] = []
+    for item in raw_reviews:
+        if not isinstance(item, dict):
+            continue
+        sym = str(item.get("symbol") or "").strip().upper()
+        if not sym:
+            continue
+        rec: dict[str, Any] = {
+            "symbol": sym,
+            "needsUpdate": bool(item.get("needsUpdate", False)),
+            "changeSummary": str(item.get("changeSummary") or "").strip(),
+        }
+        tp = str(item.get("targetPrice") or "").strip()
+        if tp:
+            rec["targetPrice"] = tp
+        gs = str(item.get("growthScenario") or "").strip()
+        if gs:
+            rec["growthScenario"] = gs
+        th = str(item.get("targetHorizon") or "").strip()
+        if th:
+            rec["targetHorizon"] = th
+        raw_steps = item.get("updatedSteps")
+        if isinstance(raw_steps, list) and raw_steps:
+            norm_steps = normalize_steps(raw_steps, base_date=base_date)
+            if norm_steps:
+                rec["updatedSteps"] = norm_steps
+        reviews.append(rec)
+    return reviews
 
 
 def parse_verdicts_json(text: str) -> list[dict[str, Any]]:

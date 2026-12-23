@@ -77,9 +77,13 @@ US_DAILY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><in
 # Monday 08:43 JST weekly discovery (with yfinance fact-check + self-critique pass)
 WEEKLY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>"
 
+# Friday 20:00 JST weekly scenario review (auto-updates stale unpurchased steps & scenarios)
+REVIEW_CAL="    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>"
+
 install_agent "com.hibi.stock-daily-jp-local" "daily" "jp" "$JP_DAILY_CAL"
 install_agent "com.hibi.stock-daily-us-local" "daily" "us" "$US_DAILY_CAL"
 install_agent "com.hibi.stock-weekly-local" "weekly" "" "$WEEKLY_CAL"
+install_agent "com.hibi.stock-review-local" "review" "" "$REVIEW_CAL"
 
 # Always-on Firestore listener for on-demand realtime single-stock reanalysis
 WORKER_RUNNER="$SCRIPT_DIR/run_stock_realtime_worker.sh"

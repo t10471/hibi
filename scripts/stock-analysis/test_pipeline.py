@@ -669,6 +669,48 @@ class StockPipelineTest(unittest.TestCase):
         self.assertEqual(v_near["verdict"], "BUY")
         self.assertEqual(v_near["entryTier"], "FULL")
 
+    def test_friday_review_parser_and_100pct_ratio_guard(self):
+        import datetime as dt
+        from scenario_parser import merge_updated_steps, parse_scenario_review_payload
+
+        raw = """総括テキスト
+```json
+{
+  "reviews": [
+    {
+      "symbol": "GOOGL",
+      "needsUpdate": true,
+      "changeSummary": "古い5DMA($267)を$275〜$285へ更新",
+      "updatedSteps": [
+        {"step": 2, "period": "2027年1月上旬", "notifyDate": "2027-01-08", "ratio": "20%", "aim": "押し目", "condition": "$275〜$285"},
+        {"step": 3, "period": "2027年2月上旬", "notifyDate": "2027-02-05", "ratio": "20%", "aim": "最終枠", "condition": "Q4決算後"}
+      ]
+    },
+    {"symbol": "SPCX", "needsUpdate": false, "changeSummary": "変更なし"}
+  ]
+}
+```"""
+        reviews = parse_scenario_review_payload(raw, base_date=dt.date(2026, 12, 25))
+        self.assertEqual(len(reviews), 2)
+        self.assertTrue(reviews[0]["needsUpdate"])
+        self.assertFalse(reviews[1]["needsUpdate"])
+
+        # Existing step 1 is 40% done; AI output 20%+20%=40% (short by 20%) -> rescaled to 30%+30%=60% (total 100%)
+        existing = [{"step": 1, "isDone": True, "ratio": "40%", "notifyDate": "2026-11-05"}]
+        merged = merge_updated_steps(existing, reviews[0]["updatedSteps"], base_date=dt.date(2026, 12, 25))
+        self.assertIsNotNone(merged)
+        self.assertEqual(len(merged), 3)
+        self.assertTrue(merged[0]["isDone"])
+        self.assertEqual(merged[0]["ratio"], "40%")
+        self.assertEqual(sum(int(s["ratio"].rstrip("%")) for s in merged), 100)
+
+        # Already 100% done -> returns None (protected)
+        all_done = [
+            {"step": 1, "isDone": True, "ratio": "40%"},
+            {"step": 2, "isDone": True, "ratio": "60%"},
+        ]
+        self.assertIsNone(merge_updated_steps(all_done, reviews[0]["updatedSteps"], base_date=dt.date(2026, 12, 25)))
+
 
 if __name__ == "__main__":
     unittest.main()

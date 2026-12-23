@@ -25,7 +25,7 @@ for p in (str(SCRIPT_DIR), str(FUNCTIONS_STOCK_DIR)):
         sys.path.insert(0, p)
 
 from firestore_store import fetch_usd_jpy_rate, load_active_scenarios  # noqa: E402
-from stock_pipeline import run_daily, run_weekly  # noqa: E402
+from stock_pipeline import run_daily, run_friday_scenario_review, run_weekly  # noqa: E402
 from youtube_local_sync import init_firestore_local, resolve_binary  # noqa: E402
 
 DEFAULT_LOCAL_ACTION_MODEL = "gemini-4-neon"
@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run Hibi stock analysis locally via `gemini` CLI (zero REST API cost)."
     )
-    parser.add_argument("--mode", choices=["daily", "weekly", "all"], default="daily")
+    parser.add_argument("--mode", choices=["daily", "weekly", "review", "all"], default="daily")
     parser.add_argument(
         "--market",
         choices=["all", "jp", "us"],
@@ -201,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode in ("weekly", "all"):
         weekly_client = GeminiCliClient(model=args.weekly_model, timeout_sec=args.timeout)
         run_weekly(db, weekly_client, usd_to_jpy=fx_rate)
+
+    if args.mode == "review":
+        review_client = GeminiCliClient(model=args.weekly_model, timeout_sec=args.timeout)
+        run_friday_scenario_review(db, review_client, usd_to_jpy=fx_rate)
 
     return 0
 

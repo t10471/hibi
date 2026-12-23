@@ -31,6 +31,7 @@ from firestore_store import (
     record_usage_to_firestore,
     save_learned_knowledge,
     send_go_alert_push,
+    send_review_summary_push,
     should_run_automation,
 )
 from gemini_client import (
@@ -64,6 +65,7 @@ from scenario_parser import (
     normalize_symbol_key,
     parse_action_payload,
     parse_learned_knowledge,
+    parse_scenario_review_payload,
     parse_verdicts_json,
     strip_verdicts_block,
 )
@@ -747,6 +749,162 @@ def run_weekly(
     )
 
 
+def run_friday_scenario_review(
+    db: Any,
+    review_gemini: GeminiClient,
+    usd_to_jpy: float = DEFAULT_USD_TO_JPY,
+    include_market_data: bool = True,
+) -> dict[str, Any]:
+    """Weekly Friday review of all active HOLDING/WATCH scenarios with automatic safe updates.
+
+    - Strictly preserves purchased (`isDone=True`) steps and 100% total ratio via `merge_updated_steps`.
+    - Skips step changes on 100%-purchased holdings (`all_steps_done`).
+    - Saves a full review report (`stock_reports/review_{date}`) and sends an FCM summary push.
+    """
+    now = now_jst()
+    date_str = now.strftime("%Y-%m-%d")
+    ts_label = now.strftime("%Y年%m月%d日 (%a) %H:%M JST")
+    utc_now = dt.datetime.now(dt.timezone.utc).isoformat()
+
+    ctx = load_active_scenarios(db, market_filter="all", include_market_data=include_market_data)
+    active_count: int = ctx["active_count"]
+    holding_lines: list[str] = ctx["holding_lines"]
+    watch_lines: list[str] = ctx["watch_lines"]
+    symbol_to_doc_ref: dict[str, Any] = ctx["symbol_to_doc_ref"]
+    symbol_to_existing_steps: dict[str, list[dict[str, Any]]] = ctx["symbol_to_existing_steps"]
+    symbol_to_all_steps_done: dict[str, bool] = ctx.get("symbol_to_all_steps_done", {})
+
+    if active_count == 0:
+        print("[INFO] No active HOLDING/WATCH scenarios for Friday review; skipping.")
+        return {"checked": 0, "updated": []}
+
+    print(f"[INFO] Running Friday weekly scenario review (active={active_count})...")
+    planner_skill = load_skill_prompt("midterm-stock-planner")
+    knowledge_text, _ = load_active_knowledge(db)
+    knowledge_section = (
+        f"## 投資原則・蓄積ナレッジ（必ず踏まえること）\n{knowledge_text}\n\n"
+        if knowledge_text
+        else ""
+    )
+    channel_briefs = load_recent_channel_briefs(db, max_age_hours=168, max_items=6, max_chars=2400)
+    channel_section = (
+        "## 参考YouTubeチャンネルの直近1週間の解説（後田泰孝のマーケット解説）\n"
+        f"{channel_briefs}\n\n"
+        if channel_briefs
+        else ""
+    )
+    holdings_section = "\n\n".join(holding_lines) if holding_lines else "（保有中銘柄なし）"
+    watch_section = "\n\n".join(watch_lines) if watch_lines else "（注目中銘柄なし）"
+
+    prompt = (
+        f"金曜シナリオ週次見直しの基準日時: {ts_label}\n\n"
+        "登録済みの全アクティブ銘柄（保有中・注目中）について、付与された【yfinance確定データ】と"
+        "Web検索による直近1週間の決算・ニュース・セクター動向を照合し、**『シナリオ・未購入ステップ・押し目価格帯・成長シナリオの見直し』**を行ってください。\n\n"
+        f"{knowledge_section}"
+        f"{channel_section}"
+        f"## 1. 💼 保有中銘柄\n{holdings_section}\n\n"
+        f"## 2. 👀 注目中（WATCH）銘柄\n{watch_section}\n\n"
+        "## 見直し・自動更新の厳守ルール\n"
+        "1. **見直しが必要な銘柄だけ `needsUpdate: true` にすること**（妥当な銘柄は無理に変えず `needsUpdate: false`）。\n"
+        "2. **以下に該当する場合は積極的に見直すこと**：\n"
+        "   - 未購入ステップの条件に、過去の急落時や古い日付の移動平均線（例: 古い5DMA・50DMA）や既に通過したイベントが残っている\n"
+        "   - 未購入ステップに具体的な押し目価格帯が書かれていない、または通知日（`notifyDate`）が過去日のまま放置されている\n"
+        "   - 既に突破済みの順張りブレイクアウト条件（例: 「XX円超定着」）が残っている → 現実的な**押し目価格帯**に整理する\n"
+        "   - 直近決算・ガイダンス・重大ニュースにより `targetPrice` や `growthScenario` の更新が必要\n"
+        "3. **高値追い禁止**: 現在値が急騰しているという理由だけで押し目価格帯を安易に吊り上げないこと（平均取得単価や妥当バリュエーション・主要支持線を基準にする）。\n"
+        "4. **購入済みステップ保護**: `updatedSteps` には **未購入ステップのみ** を出力してください（購入済みステップはシステム側で自動保護し、残余比率も合計100%へ自動整合します）。『✅ 予定枠100%購入完了済み』の銘柄は `updatedSteps` を省略してください。\n"
+        "5. 本文は「今週の全体総括（2〜3行）」＋「全銘柄の見直し結果一覧表（銘柄・更新有無・変更内容または現状維持理由）」で簡潔にまとめ、末尾に ```json ... ``` を必ず閉じて出力してください。\n\n"
+        "出力の最後に必ず以下のJSON形式で1つだけブロックを含めてください：\n"
+        "```json\n"
+        "{\n"
+        '  "reviews": [\n'
+        "    {\n"
+        '      "symbol": "ティッカー",\n'
+        '      "needsUpdate": true,\n'
+        '      "changeSummary": "古い5DMA($267)を現実的な押し目帯$275〜$285へ更新",\n'
+        '      "targetPrice": "※変更が必要な場合のみ記載（不要なら省略）",\n'
+        '      "growthScenario": "※変更が必要な場合のみ記載（不要なら省略）",\n'
+        '      "updatedSteps": [\n'
+        '        {"step": 2, "period": "2027年1月上旬（押し目確認後）", "notifyDate": "YYYY-MM-DD", "ratio": "30%", "aim": "押し目での買い増し", "condition": "$275〜$285帯への押し目で下値支持を確認"}\n'
+        "      ]\n"
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "```"
+    )
+
+    raw_text, meta = review_gemini.generate(planner_skill, prompt)
+    record_usage_to_firestore(db, meta, usd_to_jpy=usd_to_jpy)
+
+    reviews = parse_scenario_review_payload(raw_text, base_date=now.date())
+    updated_symbols: list[str] = []
+    change_log_lines: list[str] = []
+
+    for r in reviews:
+        if not r.get("needsUpdate"):
+            continue
+        sym_u = normalize_symbol_key(r["symbol"])
+        ref = symbol_to_doc_ref.get(sym_u)
+        if ref is None:
+            continue
+
+        patch: dict[str, Any] = {}
+        if r.get("targetPrice"):
+            patch["targetPrice"] = r["targetPrice"]
+        if r.get("growthScenario"):
+            patch["growthScenario"] = r["growthScenario"]
+        if r.get("targetHorizon"):
+            patch["targetHorizon"] = r["targetHorizon"]
+
+        all_done = bool(symbol_to_all_steps_done.get(sym_u, False))
+        if not all_done and r.get("updatedSteps"):
+            merged = merge_updated_steps(
+                symbol_to_existing_steps.get(sym_u),
+                r["updatedSteps"],
+                base_date=now.date(),
+            )
+            if merged:
+                patch["steps"] = merged
+
+        if patch:
+            ref.update(patch)
+            updated_symbols.append(sym_u)
+            fields_label = ", ".join(patch.keys())
+            summary_txt = r.get("changeSummary") or f"{fields_label} を更新"
+            change_log_lines.append(f"- **{sym_u}** (`{fields_label}`): {summary_txt}")
+
+    clean_md = strip_verdicts_block(raw_text)
+    applied_section = (
+        "\n\n---\n\n### ✅ 自動反映ログ（Firestore 更新済み）\n" + "\n".join(change_log_lines)
+        if change_log_lines
+        else "\n\n---\n\n### ✅ 自動反映ログ\n- 今回は自動更新が必要な銘柄はありませんでした（全銘柄現状維持）。"
+    )
+
+    report_doc_id = f"review_{date_str}"
+    db.collection("stock_reports").document(report_doc_id).set(
+        {
+            "type": "weekly_review",
+            "date": date_str,
+            "title": f"🔄 金曜シナリオ週次見直し ({date_str})",
+            "content": clean_md + applied_section,
+            "verdicts": [],
+            "newWatchCandidates": [],
+            "updatedSymbols": updated_symbols,
+            "updatedCount": len(updated_symbols),
+            "scenarioCount": active_count,
+            "model": meta.get("modelVersion", ""),
+            "createdAt": utc_now,
+            "updatedAt": utc_now,
+        }
+    )
+    print(
+        f"[OK] Saved Friday scenario review (doc={report_doc_id}, checked={active_count}, "
+        f"updated={len(updated_symbols)}: {updated_symbols})."
+    )
+    send_review_summary_push(db, updated_symbols=updated_symbols, total_count=active_count)
+    return {"checked": active_count, "updated": updated_symbols}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Hibi Stock Analysis Pipeline")
     parser.add_argument("--mode", choices=["daily", "weekly", "all"], default="daily")
@@ -834,12 +992,16 @@ __all__ = [
     "now_jst",
     "parse_action_payload",
     "parse_learned_knowledge",
+    "parse_scenario_review_payload",
     "parse_verdicts_json",
     "record_usage_to_firestore",
     "run_daily",
+    "run_friday_scenario_review",
+    "run_single_symbol_realtime",
     "run_weekly",
     "save_learned_knowledge",
     "send_go_alert_push",
+    "send_review_summary_push",
     "should_run_automation",
     "strip_verdicts_block",
 ]

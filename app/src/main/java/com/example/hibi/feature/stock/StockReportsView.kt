@@ -127,6 +127,7 @@ fun StockReportsView(
                     "all" to "すべて",
                     "daily_action" to "🎯 毎朝判定",
                     "weekly_screener" to "🔭 月曜週次候補",
+                    "weekly_review" to "🔄 金曜見直し",
                     "daily_market" to "🌍 過去地合い",
                     "daily_gatekeeper" to "🛡️ 旧門番",
                 ).forEach { (id, label) ->

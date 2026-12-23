@@ -297,6 +297,44 @@ def send_go_alert_push(
     )
 
 
+def send_review_summary_push(
+    db: Any,
+    updated_symbols: list[str],
+    total_count: int,
+) -> None:
+    """Send an FCM push notification after Friday weekly scenario review completes."""
+    from firebase_admin import messaging
+
+    tokens = [d.id for d in db.collection("fcm_tokens").stream()]
+    if not tokens:
+        return
+
+    if updated_symbols:
+        sym_str = ", ".join(updated_symbols[:6])
+        if len(updated_symbols) > 6:
+            sym_str += f" 他{len(updated_symbols) - 6}件"
+        title = f"🔄 金曜シナリオ見直し: {len(updated_symbols)}銘柄を自動更新"
+        body = f"更新: {sym_str}（全{total_count}銘柄点検済み）。レポートで変更内容を確認できます。"
+    else:
+        title = f"🔄 金曜シナリオ見直し完了（変更なし / 全{total_count}銘柄）"
+        body = "全アクティブ銘柄の前提・押し目価格帯・日程にズレはありませんでした。"
+
+    msg = messaging.MulticastMessage(
+        tokens=tokens,
+        notification=messaging.Notification(title=title, body=body),
+        android=messaging.AndroidConfig(
+            priority="default",
+            notification=messaging.AndroidNotification(channel_id="stock_reminders"),
+        ),
+        data={"nav_tab": "stock"},
+    )
+    res = messaging.send_each_for_multicast(msg)
+    print(
+        f"[INFO] Sent Friday review push (updated={len(updated_symbols)}, total={total_count}, "
+        f"success={res.success_count}, failure={res.failure_count})."
+    )
+
+
 def load_active_scenarios(
     db: Any,
     market_filter: str = "all",

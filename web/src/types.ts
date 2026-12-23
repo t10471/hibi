@@ -148,7 +148,7 @@ export interface NewWatchCandidate {
 
 export interface StockReport {
   id?: string;
-  type: 'daily_market' | 'daily_action' | 'daily_gatekeeper' | 'weekly_screener';
+  type: 'daily_market' | 'daily_action' | 'daily_gatekeeper' | 'weekly_screener' | 'weekly_review';
   date: string;
   title: string;
   content: string;
