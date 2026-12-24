@@ -74,8 +74,12 @@ US_DAILY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><in
     <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
     <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>"
 
-# Monday 08:43 JST weekly discovery (with yfinance fact-check + self-critique pass)
-WEEKLY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>"
+# Mon-Fri 08:43 JST pullback-first Watch candidate discovery (0-2 picks/day, with yfinance fact-check + self-critique)
+WEEKLY_CAL="    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>43</integer></dict>"
 
 # Friday 20:00 JST weekly scenario review (auto-updates stale unpurchased steps & scenarios)
 REVIEW_CAL="    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>"
