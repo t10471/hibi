@@ -711,6 +711,35 @@ class StockPipelineTest(unittest.TestCase):
         ]
         self.assertIsNone(merge_updated_steps(all_done, reviews[0]["updatedSteps"], base_date=dt.date(2026, 12, 25)))
 
+    def test_recent_buy_cooldown_14_days_forces_hold(self):
+        import datetime as dt
+        from scenario_parser import apply_schedule_early_downgrade, compute_action_suggestion
+
+        ok_gates = {"premise": "OK", "event": "OK", "knife": "OK"}
+        steps_recent = [
+            {"step": 1, "isDone": True, "doneAt": "2026-12-11", "notifyDate": "2026-12-11"},
+            {"step": 2, "isDone": True, "doneAt": "2026-12-22", "notifyDate": "2026-12-18"},
+            {"step": 3, "isDone": False, "notifyDate": "2027-01-18"},
+        ]
+        # 3 days after 12/22 purchase -> forced HOLD even in IN_ZONE
+        v = {"verdict": "ADD", "entryTier": "FULL", "priceZone": "IN_ZONE", "gateBlocked": False}
+        apply_schedule_early_downgrade(v, steps_recent, base_date=dt.date(2026, 12, 25), is_holding=True)
+        self.assertTrue(v["recentBuyCooldown"])
+        self.assertEqual(v["lastBuyDate"], "2026-12-22")
+        self.assertEqual(v["daysSinceLastBuy"], 3)
+        self.assertEqual(v["verdict"], "HOLD")
+        self.assertEqual(v["entryTier"], "WAIT")
+        sugg = compute_action_suggestion(
+            v["verdict"], ok_gates, "IN_ZONE", False, [], [], False,
+            recent_buy_cooldown=True, last_buy_date="2026-12-22", days_since_last_buy=3,
+        )
+        self.assertIn("クールダウン待機", sugg)
+
+        # 14 days after purchase -> cooldown cleared
+        v2 = {"verdict": "ADD", "entryTier": "FULL", "priceZone": "IN_ZONE", "gateBlocked": False}
+        apply_schedule_early_downgrade(v2, steps_recent, base_date=dt.date(2027, 1, 5), is_holding=True)
+        self.assertFalse(v2["recentBuyCooldown"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,9 @@ interface ScoreBreakdownBarProps {
   actionSuggestion?: string;
   scheduleEarly?: boolean;
   nextStepNotifyDate?: string;
+  recentBuyCooldown?: boolean;
+  lastBuyDate?: string;
+  daysSinceLastBuy?: number | null;
   verdict?: string;
   allStepsDone?: boolean;
   entryTier?: 'FULL' | 'TRIAL' | 'WAIT' | 'BLOCKED';
@@ -102,6 +105,9 @@ export function ScoreBreakdownBar({
   actionSuggestion,
   scheduleEarly,
   nextStepNotifyDate,
+  recentBuyCooldown,
+  lastBuyDate,
+  daysSinceLastBuy,
   verdict,
   allStepsDone,
   gateBlocked,
@@ -184,7 +190,26 @@ export function ScoreBreakdownBar({
             );
           })}
 
-          {scheduleEarly && (
+          {recentBuyCooldown && (
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: '#fef3c7',
+                color: '#92400e',
+                border: '1px solid #fde68a',
+              }}
+            >
+              ⏳ クールダウン中
+              {lastBuyDate
+                ? `（前回 ${lastBuyDate.slice(5).replace('-', '/')}${typeof daysSinceLastBuy === 'number' ? ` から${daysSinceLastBuy}日` : ''} / 14日未満）`
+                : '（14日未満）'}
+            </span>
+          )}
+
+          {scheduleEarly && !recentBuyCooldown && (
             <span
               style={{
                 fontSize: 10,

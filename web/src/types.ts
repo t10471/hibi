@@ -68,6 +68,9 @@ export interface RealtimeAnalysisEntry {
   actionSuggestion?: string;
   scheduleEarly?: boolean;
   nextStepNotifyDate?: string;
+  recentBuyCooldown?: boolean;
+  lastBuyDate?: string;
+  daysSinceLastBuy?: number | null;
   model?: string;
 }
 
@@ -98,6 +101,9 @@ export interface StockScenario {
   latestActionSuggestion?: string;
   latestScheduleEarly?: boolean;
   latestNextStepNotifyDate?: string;
+  latestRecentBuyCooldown?: boolean;
+  latestLastBuyDate?: string;
+  latestDaysSinceLastBuy?: number | null;
   latestScore?: number | null;
   latestScoreBreakdown?: ScoreBreakdown | null;
   latestGateBlocked?: boolean;
@@ -124,6 +130,9 @@ export interface StockReportVerdict {
   actionSuggestion?: string;
   scheduleEarly?: boolean;
   nextStepNotifyDate?: string;
+  recentBuyCooldown?: boolean;
+  lastBuyDate?: string;
+  daysSinceLastBuy?: number | null;
   score?: number;
   scoreBreakdown?: ScoreBreakdown;
   gateBlocked?: boolean;

@@ -205,6 +205,9 @@ internal fun ScoreBreakdownView(
     actionSuggestion: String? = null,
     scheduleEarly: Boolean = false,
     nextStepNotifyDate: String? = null,
+    recentBuyCooldown: Boolean = false,
+    lastBuyDate: String? = null,
+    daysSinceLastBuy: Int? = null,
     verdict: String? = null,
     allStepsDone: Boolean = false,
     gateBlocked: Boolean = false,
@@ -316,7 +319,26 @@ internal fun ScoreBreakdownView(
                     }
                 }
 
-                if (scheduleEarly) {
+                if (recentBuyCooldown) {
+                    val mmdd = lastBuyDate?.takeIf { it.length >= 10 }?.substring(5, 10)?.replace("-", "/")
+                    val daysPart = if (daysSinceLastBuy != null) " から${daysSinceLastBuy}日" else ""
+                    val label = if (mmdd != null) "⏳ クールダウン中（前回 $mmdd$daysPart / 14日未満）" else "⏳ クールダウン中（14日未満）"
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFFEF3C7),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF92400E),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                if (scheduleEarly && !recentBuyCooldown) {
                     val mmdd = nextStepNotifyDate?.takeIf { it.length >= 10 }?.substring(5, 10)?.replace("-", "/")
                     Surface(
                         shape = RoundedCornerShape(999.dp),

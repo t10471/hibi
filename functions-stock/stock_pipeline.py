@@ -244,6 +244,9 @@ def run_daily(
                 all_steps_done=(all_done and not has_new_steps),
                 schedule_early=bool(v.get("scheduleEarly")),
                 next_step_notify_date=str(v.get("nextStepNotifyDate") or ""),
+                recent_buy_cooldown=bool(v.get("recentBuyCooldown")),
+                last_buy_date=str(v.get("lastBuyDate") or ""),
+                days_since_last_buy=v.get("daysSinceLastBuy"),
             )
             if suggestion:
                 v["actionSuggestion"] = suggestion
@@ -266,6 +269,9 @@ def run_daily(
                 "actionSuggestion",
                 "scheduleEarly",
                 "nextStepNotifyDate",
+                "recentBuyCooldown",
+                "lastBuyDate",
+                "daysSinceLastBuy",
                 "score",
                 "scoreBreakdown",
                 "gateBlocked",
@@ -350,6 +356,12 @@ def run_daily(
                 patch["latestScheduleEarly"] = bool(v["scheduleEarly"])
             if "nextStepNotifyDate" in v:
                 patch["latestNextStepNotifyDate"] = str(v["nextStepNotifyDate"] or "")
+            if "recentBuyCooldown" in v:
+                patch["latestRecentBuyCooldown"] = bool(v["recentBuyCooldown"])
+            if "lastBuyDate" in v:
+                patch["latestLastBuyDate"] = str(v["lastBuyDate"] or "")
+            if "daysSinceLastBuy" in v:
+                patch["latestDaysSinceLastBuy"] = v["daysSinceLastBuy"]
             if "currentPrice" in v:
                 patch["latestPrice"] = v["currentPrice"]
             if "gateBlocked" in v:
@@ -540,6 +552,9 @@ def run_single_symbol_realtime(
             all_steps_done=all_done,
             schedule_early=bool(matched.get("scheduleEarly")),
             next_step_notify_date=str(matched.get("nextStepNotifyDate") or ""),
+            recent_buy_cooldown=bool(matched.get("recentBuyCooldown")),
+            last_buy_date=str(matched.get("lastBuyDate") or ""),
+            days_since_last_buy=matched.get("daysSinceLastBuy"),
         )
         if suggestion:
             matched["actionSuggestion"] = suggestion
@@ -565,6 +580,9 @@ def run_single_symbol_realtime(
         "actionSuggestion": matched.get("actionSuggestion", ""),
         "scheduleEarly": bool(matched.get("scheduleEarly", False)),
         "nextStepNotifyDate": str(matched.get("nextStepNotifyDate") or ""),
+        "recentBuyCooldown": bool(matched.get("recentBuyCooldown", False)),
+        "lastBuyDate": str(matched.get("lastBuyDate") or ""),
+        "daysSinceLastBuy": matched.get("daysSinceLastBuy"),
         "model": meta.get("modelVersion", ""),
     }
 

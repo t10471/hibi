@@ -502,6 +502,9 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                           actionSuggestion={sc.latestActionSuggestion}
                           scheduleEarly={sc.latestScheduleEarly}
                           nextStepNotifyDate={sc.latestNextStepNotifyDate}
+                          recentBuyCooldown={sc.latestRecentBuyCooldown}
+                          lastBuyDate={sc.latestLastBuyDate}
+                          daysSinceLastBuy={sc.latestDaysSinceLastBuy}
                           verdict={sc.latestVerdict}
                           allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
                           entryTier={sc.latestEntryTier}
@@ -579,6 +582,9 @@ export function ListPage({ onOpenGuide }: ListPageProps) {
                                 actionSuggestion={rt.actionSuggestion}
                                 scheduleEarly={rt.scheduleEarly}
                                 nextStepNotifyDate={rt.nextStepNotifyDate}
+                                recentBuyCooldown={rt.recentBuyCooldown}
+                                lastBuyDate={rt.lastBuyDate}
+                                daysSinceLastBuy={rt.daysSinceLastBuy}
                                 verdict={rt.verdict}
                                 allStepsDone={(sc.steps?.length ?? 0) > 0 && sc.steps.every((s) => Boolean(s.isDone))}
                                 entryTier={rt.entryTier}

@@ -1067,6 +1067,9 @@ export function StockReportsPage({ onOpenScenarioList, onOpenGuide }: StockRepor
                                 actionSuggestion={v.actionSuggestion}
                                 scheduleEarly={v.scheduleEarly}
                                 nextStepNotifyDate={v.nextStepNotifyDate}
+                                recentBuyCooldown={v.recentBuyCooldown}
+                                lastBuyDate={v.lastBuyDate}
+                                daysSinceLastBuy={v.daysSinceLastBuy}
                                 verdict={v.verdict}
                                 entryTier={v.entryTier}
                                 gateBlocked={v.gateBlocked}

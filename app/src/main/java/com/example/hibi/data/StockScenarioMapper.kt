@@ -65,6 +65,9 @@ object StockScenarioMapper {
             latestActionSuggestion = data["latestActionSuggestion"] as? String,
             latestScheduleEarly = data["latestScheduleEarly"] as? Boolean ?: false,
             latestNextStepNotifyDate = data["latestNextStepNotifyDate"] as? String,
+            latestRecentBuyCooldown = data["latestRecentBuyCooldown"] as? Boolean ?: false,
+            latestLastBuyDate = data["latestLastBuyDate"] as? String,
+            latestDaysSinceLastBuy = (data["latestDaysSinceLastBuy"] as? Number)?.toInt(),
             latestScore = (data["latestScore"] as? Number)?.toInt(),
             latestScoreBreakdown = parseScoreBreakdown(data["latestScoreBreakdown"]),
             latestGateBlocked = data["latestGateBlocked"] as? Boolean ?: false,
@@ -119,6 +122,9 @@ object StockScenarioMapper {
                 actionSuggestion = m["actionSuggestion"] as? String,
                 scheduleEarly = m["scheduleEarly"] as? Boolean ?: false,
                 nextStepNotifyDate = m["nextStepNotifyDate"] as? String,
+                recentBuyCooldown = m["recentBuyCooldown"] as? Boolean ?: false,
+                lastBuyDate = m["lastBuyDate"] as? String,
+                daysSinceLastBuy = (m["daysSinceLastBuy"] as? Number)?.toInt(),
                 model = m["model"] as? String ?: "",
             )
         }

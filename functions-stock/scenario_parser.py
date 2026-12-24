@@ -231,6 +231,9 @@ def compute_action_suggestion(
     all_steps_done: bool = False,
     schedule_early: bool = False,
     next_step_notify_date: str = "",
+    recent_buy_cooldown: bool = False,
+    last_buy_date: str = "",
+    days_since_last_buy: int | None = None,
 ) -> str:
     """Compute a concrete per-stock action suggestion from 3 gates + price zone + technical signals + schedule timing."""
     v = (verdict or "").upper().strip()
@@ -254,6 +257,12 @@ def compute_action_suggestion(
 
     if all_steps_done and v == "HOLD":
         return "✅ 予定枠(100%)購入完了済み：保有継続（さらに買い増すなら追加ステップを作成）"
+
+    if recent_buy_cooldown and v == "HOLD":
+        mmdd = last_buy_date[5:10].replace("-", "/") if len(last_buy_date) >= 10 else last_buy_date
+        days_part = f"から{days_since_last_buy}日" if days_since_last_buy is not None else ""
+        date_part = f"前回 {mmdd} 購入{days_part}" if mmdd else "直近購入直後"
+        return f"⏳ クールダウン待機（{date_part}・14日未満のため連続買い見送り）"
 
     zone = (price_zone or "").upper().strip()
     date_hint = f"予定 {next_step_notify_date}" if next_step_notify_date else "予定時期前"
@@ -299,36 +308,70 @@ def apply_schedule_early_downgrade(
     base_date: dt.date,
     is_holding: bool,
     early_threshold_days: int = 7,
+    cooldown_days: int = 14,
 ) -> dict[str, Any]:
-    """Downgrade BUY/ADD verdict by 1 tier if the next unpurchased step's notifyDate is >7 days away.
+    """Enforce post-purchase cooldown (<14d -> HOLD) and schedule-early 1-tier downgrade (>7d).
 
-    - FULL (BUY/ADD) -> TRIAL (BUY/ADD)
-    - TRIAL (BUY/ADD) -> WAIT (HOLD/WATCH)
-    Sets `scheduleEarly` (bool) and `nextStepNotifyDate` (YYYY-MM-DD) on `verdict_item`.
+    - Cooldown (HOLDING only): if last purchased step (`doneAt` or `notifyDate`) was <14 days ago,
+      force BUY/ADD -> HOLD (WAIT) to prevent buying the same stock back-to-back.
+    - Schedule-early: if next unpurchased step's `notifyDate` is >7 days away:
+      FULL (BUY/ADD) -> TRIAL (BUY/ADD), TRIAL (BUY/ADD) -> WAIT (HOLD/WATCH).
     """
+    last_done_date: dt.date | None = None
+    last_done_str = ""
     next_notify_str = ""
     is_early = False
-    for step in existing_steps or []:
-        if not isinstance(step, dict) or step.get("isDone"):
-            continue
-        nd = str(step.get("notifyDate") or "").strip()
-        if nd:
-            next_notify_str = nd
-            try:
-                nd_date = dt.date.fromisoformat(nd[:10])
-                if (nd_date - base_date).days > early_threshold_days:
-                    is_early = True
-            except ValueError:
-                pass
-        break
 
+    for step in existing_steps or []:
+        if not isinstance(step, dict):
+            continue
+        if step.get("isDone"):
+            raw_done = str(step.get("doneAt") or step.get("notifyDate") or "").strip()
+            if raw_done:
+                try:
+                    d_parsed = dt.date.fromisoformat(raw_done[:10])
+                    if last_done_date is None or d_parsed > last_done_date:
+                        last_done_date = d_parsed
+                        last_done_str = raw_done[:10]
+                except ValueError:
+                    pass
+            continue
+        if not next_notify_str:
+            nd = str(step.get("notifyDate") or "").strip()
+            if nd:
+                next_notify_str = nd
+                try:
+                    nd_date = dt.date.fromisoformat(nd[:10])
+                    if (nd_date - base_date).days > early_threshold_days:
+                        is_early = True
+                except ValueError:
+                    pass
+
+    days_since_last: int | None = None
+    in_cooldown = False
+    if is_holding and last_done_date is not None:
+        days_since_last = (base_date - last_done_date).days
+        if 0 <= days_since_last < cooldown_days:
+            in_cooldown = True
+
+    verdict_item["recentBuyCooldown"] = in_cooldown
+    verdict_item["lastBuyDate"] = last_done_str
+    verdict_item["daysSinceLastBuy"] = days_since_last
     verdict_item["scheduleEarly"] = is_early
     verdict_item["nextStepNotifyDate"] = next_notify_str
 
-    if not is_early or verdict_item.get("gateBlocked"):
+    if verdict_item.get("gateBlocked"):
         return verdict_item
 
     v = str(verdict_item.get("verdict") or "").upper().strip()
+    if in_cooldown and v in {"BUY", "ADD", "GO"}:
+        verdict_item["verdict"] = "HOLD"
+        verdict_item["entryTier"] = "WAIT"
+        return verdict_item
+
+    if not is_early:
+        return verdict_item
+
     tier = str(verdict_item.get("entryTier") or "").upper().strip()
     if v in {"BUY", "ADD", "GO"}:
         if tier == "FULL":
