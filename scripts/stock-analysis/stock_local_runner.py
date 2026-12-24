@@ -76,55 +76,47 @@ class GeminiCliClient:
         self.timeout_sec = timeout_sec
 
     def generate(self, system_prompt: str, user_prompt: str) -> tuple[str, dict[str, Any]]:
-        gemini = self.gemini_bin or resolve_binary(
+        agy = self.gemini_bin or resolve_binary(
             [
-                Path.home() / ".local" / "share" / "mise" / "installs" / "node" / "24" / "bin" / "gemini",
-                "/opt/homebrew/bin/gemini",
-                "/usr/local/bin/gemini",
-                "gemini",
+                Path.home() / ".local" / "bin" / "agy",
+                "/opt/homebrew/bin/agy",
+                "/usr/local/bin/agy",
+                "agy",
             ]
         )
-        if not gemini:
-            raise RuntimeError("gemini CLI not found. Install with: npm install -g @google/gemini-cli")
+        if not agy:
+            raise RuntimeError("agy CLI not found. Install Antigravity CLI from https://antigravity.google")
 
-        node = self.node_bin or resolve_binary(
-            [
-                Path.home() / ".local" / "share" / "mise" / "installs" / "node" / "24" / "bin" / "node",
-                "/opt/homebrew/bin/node",
-                "/usr/local/bin/node",
-                "node",
-            ]
-        )
         env = os.environ.copy()
-        if node:
-            node_dir = str(Path(node).parent)
-            env["PATH"] = f"{node_dir}:{env.get('PATH', '')}"
+        local_bin = str(Path.home() / ".local" / "bin")
+        if local_bin not in env.get("PATH", ""):
+            env["PATH"] = f"{local_bin}:{env.get('PATH', '')}"
 
         combined_prompt = (
             "## System Instructions\n"
             f"{system_prompt.strip()}\n\n"
             "---\n\n"
             "## User Task\n"
-            f"{user_prompt.strip()}\n"
+            f"{user_prompt.strip()}\n\n"
+            "必要に応じてWeb検索を使って最新の一次情報を確認したうえで回答してください。\n"
         )
 
         cmd = [
-            gemini,
-            "-p",
-            "標準入力で与えられた System Instructions と User Task に厳密に従い、必要に応じてWeb検索を使って最新の一次情報を確認したうえで回答してください。",
-            "-o",
+            agy,
+            "--output-format",
             "json",
-            "--approval-mode",
-            "yolo",
-            "--skip-trust",
+            "--effort",
+            "medium",
+            "--dangerously-skip-permissions",
+            "--disable-slash-commands",
         ]
         if self.model:
-            cmd.extend(["-m", self.model])
+            cmd.extend(["--model", self.model])
+        cmd.extend(["--print", combined_prompt])
 
         with tempfile.TemporaryDirectory(prefix="hibi_stock_local_") as empty_cwd:
             res = subprocess.run(
                 cmd,
-                input=combined_prompt,
                 cwd=empty_cwd,
                 env=env,
                 capture_output=True,
@@ -134,16 +126,16 @@ class GeminiCliClient:
 
         if res.returncode != 0:
             err_hint = (res.stderr or res.stdout or "").strip()[:400]
-            raise RuntimeError(f"gemini CLI exited {res.returncode}: {err_hint}")
+            raise RuntimeError(f"agy CLI exited {res.returncode}: {err_hint}")
 
         answer = extract_cli_response(res.stdout)
         if not answer:
-            raise RuntimeError("gemini CLI returned an empty response.")
+            raise RuntimeError("agy CLI returned an empty response.")
 
         # Leave usageMetadata empty so REST API billing tracker records $0.00 for local CLI runs.
         return answer, {
             "usageMetadata": {},
-            "modelVersion": f"{self.model} (local-cli)",
+            "modelVersion": f"{self.model} (local-agy)",
             "finishReason": "STOP",
         }
 

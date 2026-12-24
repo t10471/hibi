@@ -27,10 +27,10 @@ class StockLocalRunnerTests(unittest.TestCase):
 
         self.assertEqual(answer, "判定結果です")
         self.assertEqual(meta["usageMetadata"], {})
-        self.assertEqual(meta["modelVersion"], "gemini-4-neon (local-cli)")
+        self.assertEqual(meta["modelVersion"], "gemini-4-neon (local-agy)")
         called_cmd = mock_run.call_args[0][0]
-        self.assertIn("--approval-mode", called_cmd)
-        self.assertIn("yolo", called_cmd)
+        self.assertIn("--dangerously-skip-permissions", called_cmd)
+        self.assertIn("--print", called_cmd)
         self.assertIn("gemini-4-neon", called_cmd)
 
 

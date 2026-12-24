@@ -342,48 +342,43 @@ def summarize_with_gemini_cli(
     model: str | None = None,
     timeout_sec: int = 180,
 ) -> str:
-    """Run headless Gemini CLI passing the full prompt over stdin."""
-    gemini = gemini_bin or resolve_binary(
+    """Run headless Antigravity CLI (`agy`) passing the full prompt."""
+    agy = gemini_bin or resolve_binary(
         [
-            Path.home() / ".local" / "share" / "mise" / "installs" / "node" / "24" / "bin" / "gemini",
-            "/opt/homebrew/bin/gemini",
-            "/usr/local/bin/gemini",
-            "gemini",
+            Path.home() / ".local" / "bin" / "agy",
+            "/opt/homebrew/bin/agy",
+            "/usr/local/bin/agy",
+            "agy",
         ]
     )
-    if not gemini:
-        raise RuntimeError("gemini CLI not found. Install with: npm install -g @google/gemini-cli")
+    if not agy:
+        raise RuntimeError("agy CLI not found. Install Antigravity CLI from https://antigravity.google")
 
-    node = node_bin or resolve_binary(
-        [
-            Path.home() / ".local" / "share" / "mise" / "installs" / "node" / "24" / "bin" / "node",
-            "/opt/homebrew/bin/node",
-            "/usr/local/bin/node",
-            "node",
-        ]
-    )
     env = os.environ.copy()
-    if node:
-        node_dir = str(Path(node).parent)
-        env["PATH"] = f"{node_dir}:{env.get('PATH', '')}"
+    local_bin = str(Path.home() / ".local" / "bin")
+    if local_bin not in env.get("PATH", ""):
+        env["PATH"] = f"{local_bin}:{env.get('PATH', '')}"
 
+    full_prompt = (
+        f"{prompt.strip()}\n\n"
+        "上記の内容に基づき、指示されたJSON形式のみを出力してください。\n"
+    )
     cmd = [
-        gemini,
-        "-p",
-        "上記の内容に基づき、指示されたJSON形式のみを出力してください。",
-        "-o",
+        agy,
+        "--output-format",
         "json",
-        "--approval-mode",
-        "plan",
-        "--skip-trust",
+        "--effort",
+        "low",
+        "--dangerously-skip-permissions",
+        "--disable-slash-commands",
     ]
     if model and model.strip():
-        cmd.extend(["-m", model.strip()])
+        cmd.extend(["--model", model.strip()])
+    cmd.extend(["--print", full_prompt])
 
-    with tempfile.TemporaryDirectory(prefix="hibi_gemini_cwd_") as empty_cwd:
+    with tempfile.TemporaryDirectory(prefix="hibi_agy_cwd_") as empty_cwd:
         res = subprocess.run(
             cmd,
-            input=prompt,
             cwd=empty_cwd,
             env=env,
             capture_output=True,
@@ -393,7 +388,7 @@ def summarize_with_gemini_cli(
 
     if res.returncode != 0:
         err_hint = (res.stderr or res.stdout or "").strip()[:300]
-        raise RuntimeError(f"gemini CLI exited {res.returncode}: {err_hint}")
+        raise RuntimeError(f"agy CLI exited {res.returncode}: {err_hint}")
     return res.stdout
 
 
