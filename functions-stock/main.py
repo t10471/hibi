@@ -7,6 +7,7 @@ from firebase_admin import initialize_app
 from firebase_functions import options, scheduler_fn
 from firebase_functions.params import SecretParam
 
+from market_calendar import should_skip_scheduled_run
 from stock_pipeline import (
     DEFAULT_ACTION_MODEL,
     DEFAULT_MARKET_MODEL,
@@ -27,6 +28,11 @@ def _execute_scheduled(mode: str) -> None:
     api_key = (GEMINI_API_KEY.value or "").strip()
     if not api_key:
         logging.error("GEMINI_API_KEY secret is not configured.")
+        return
+
+    skip, skip_reason = should_skip_scheduled_run(mode)
+    if skip:
+        logging.info("Skipping scheduled run (%s): %s", mode, skip_reason)
         return
 
     db = init_firestore()

@@ -25,6 +25,7 @@ for p in (str(SCRIPT_DIR), str(FUNCTIONS_STOCK_DIR)):
         sys.path.insert(0, p)
 
 from firestore_store import fetch_usd_jpy_rate, load_active_scenarios  # noqa: E402
+from market_calendar import should_skip_scheduled_run  # noqa: E402
 from stock_pipeline import run_daily, run_friday_scenario_review, run_weekly  # noqa: E402
 from youtube_local_sync import init_firestore_local, resolve_binary  # noqa: E402
 
@@ -172,7 +173,36 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Verify Firestore access and active scenario count without invoking Gemini CLI or writing.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Run even if the target exchange is closed for a holiday.",
+    )
     args = parser.parse_args(argv)
+
+    run_daily_job = args.mode in ("daily", "all")
+    run_weekly_job = args.mode in ("weekly", "all")
+    run_review_job = args.mode == "review"
+
+    if not args.force:
+        if run_daily_job:
+            skip_daily, reason_daily = should_skip_scheduled_run("daily", market_filter=args.market)
+            if skip_daily:
+                print(f"[SKIP] mode=daily market={args.market}: {reason_daily}")
+                run_daily_job = False
+        if run_weekly_job:
+            skip_weekly, reason_weekly = should_skip_scheduled_run("weekly")
+            if skip_weekly:
+                print(f"[SKIP] mode=weekly: {reason_weekly}")
+                run_weekly_job = False
+        if run_review_job:
+            skip_review, reason_review = should_skip_scheduled_run("review")
+            if skip_review:
+                print(f"[SKIP] mode=review: {reason_review}")
+                run_review_job = False
+
+    if not (run_daily_job or run_weekly_job or run_review_job):
+        return 0
 
     db = init_firestore_local()
     fx_rate = fetch_usd_jpy_rate()
@@ -186,15 +216,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    if args.mode in ("daily", "all"):
+    if run_daily_job:
         action_client = GeminiCliClient(model=args.action_model, timeout_sec=args.timeout)
         run_daily(db, action_client, usd_to_jpy=fx_rate, market_filter=args.market)
 
-    if args.mode in ("weekly", "all"):
+    if run_weekly_job:
         weekly_client = GeminiCliClient(model=args.weekly_model, timeout_sec=args.timeout)
         run_weekly(db, weekly_client, usd_to_jpy=fx_rate)
 
-    if args.mode == "review":
+    if run_review_job:
         review_client = GeminiCliClient(model=args.weekly_model, timeout_sec=args.timeout)
         run_friday_scenario_review(db, review_client, usd_to_jpy=fx_rate)
 

@@ -1,8 +1,10 @@
+import datetime as dt
 import json
 import subprocess
 import unittest
 from unittest.mock import patch
 
+import market_calendar as mc
 import stock_local_runner as slr
 
 
@@ -32,6 +34,64 @@ class StockLocalRunnerTests(unittest.TestCase):
         self.assertIn("--dangerously-skip-permissions", called_cmd)
         self.assertIn("--print", called_cmd)
         self.assertIn("gemini-4-neon", called_cmd)
+
+    def test_market_calendar_holidays_2026_2027(self):
+        # 2026-12-25 (Fri): US Christmas closed, JP open
+        self.assertIsNone(mc.jp_market_holiday_reason(dt.date(2026, 12, 25)))
+        self.assertEqual(mc.us_market_holiday_reason(dt.date(2026, 12, 25)), "Christmas Day")
+        self.assertTrue(mc.should_skip_scheduled_run("daily", "us", dt.date(2026, 12, 25))[0])
+        self.assertFalse(mc.should_skip_scheduled_run("daily", "jp", dt.date(2026, 12, 25))[0])
+        self.assertFalse(mc.should_skip_scheduled_run("weekly", "all", dt.date(2026, 12, 25))[0])
+
+        # 2026-12-31 (Thu): TSE year-end closed, US open
+        self.assertIn("大晦日", mc.jp_market_holiday_reason(dt.date(2026, 12, 31)))
+        self.assertIsNone(mc.us_market_holiday_reason(dt.date(2026, 12, 31)))
+        self.assertTrue(mc.should_skip_scheduled_run("daily", "jp", dt.date(2026, 12, 31))[0])
+        self.assertFalse(mc.should_skip_scheduled_run("daily", "us", dt.date(2026, 12, 31))[0])
+
+        # 2027-01-01 (Fri): Both closed -> daily & weekly skip, review still runs
+        self.assertTrue(mc.should_skip_scheduled_run("daily", "jp", dt.date(2027, 1, 1))[0])
+        self.assertTrue(mc.should_skip_scheduled_run("daily", "us", dt.date(2027, 1, 1))[0])
+        self.assertTrue(mc.should_skip_scheduled_run("weekly", "all", dt.date(2027, 1, 1))[0])
+        self.assertFalse(mc.should_skip_scheduled_run("review", "all", dt.date(2027, 1, 1))[0])
+
+        # 2027-01-04 (Mon): Both open
+        self.assertIsNone(mc.jp_market_holiday_reason(dt.date(2027, 1, 4)))
+        self.assertIsNone(mc.us_market_holiday_reason(dt.date(2027, 1, 4)))
+
+        # 2027-01-18 (Mon): US MLK Day closed, JP open
+        self.assertEqual(mc.us_market_holiday_reason(dt.date(2027, 1, 18)), "Martin Luther King, Jr. Day")
+        self.assertIsNone(mc.jp_market_holiday_reason(dt.date(2027, 1, 18)))
+
+        # 2026-09-22 (Tue): Japan Citizens' Holiday between Respect for the Aged Day & Autumnal Equinox
+        self.assertEqual(mc.jp_market_holiday_reason(dt.date(2026, 9, 22)), "国民の休日")
+
+        # Good Friday (2026-04-03, 2027-03-26)
+        self.assertEqual(mc.us_market_holiday_reason(dt.date(2026, 4, 3)), "Good Friday")
+        self.assertEqual(mc.us_market_holiday_reason(dt.date(2027, 3, 26)), "Good Friday")
+
+    def test_main_skips_us_daily_on_holiday_without_touching_firestore(self):
+        with (
+            patch.object(slr, "should_skip_scheduled_run", return_value=(True, "米国市場休場日 (2026-12-25: Christmas Day)")),
+            patch.object(slr, "init_firestore_local") as mock_init_db,
+            patch.object(slr, "run_daily") as mock_run_daily,
+        ):
+            rc = slr.main(["--mode", "daily", "--market", "us"])
+        self.assertEqual(rc, 0)
+        mock_init_db.assert_not_called()
+        mock_run_daily.assert_not_called()
+
+    def test_main_force_overrides_holiday_skip(self):
+        with (
+            patch.object(slr, "should_skip_scheduled_run", return_value=(True, "米国市場休場日 (2026-12-25: Christmas Day)")),
+            patch.object(slr, "init_firestore_local", return_value=object()) as mock_init_db,
+            patch.object(slr, "fetch_usd_jpy_rate", return_value=160.0),
+            patch.object(slr, "run_daily") as mock_run_daily,
+        ):
+            rc = slr.main(["--mode", "daily", "--market", "us", "--force"])
+        self.assertEqual(rc, 0)
+        mock_init_db.assert_called_once()
+        mock_run_daily.assert_called_once()
 
 
 if __name__ == "__main__":
