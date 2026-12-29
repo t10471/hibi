@@ -570,6 +570,16 @@ def fetch_fundamental_snapshot(symbol: str, market: str = "") -> dict[str, Any] 
         if price is None:
             return None
 
+        return_3y_pct: float | None = None
+        try:
+            hist_3y = tk.history(period="3y", interval="1mo")
+            if hist_3y is not None and len(hist_3y) >= 12:
+                first_close = _safe_float(hist_3y["Close"].iloc[0])
+                if first_close and first_close > 0:
+                    return_3y_pct = round(((price / first_close) - 1.0) * 100.0, 1)
+        except Exception:
+            return_3y_pct = None
+
         currency = "JPY" if classify_market(symbol, market) == "jp" else str(info.get("currency") or "USD")
         return {
             "yfTicker": yf_ticker,
@@ -577,6 +587,7 @@ def fetch_fundamental_snapshot(symbol: str, market: str = "") -> dict[str, Any] 
             "currentPrice": round(price, 2),
             "fiftyTwoWeekHigh": _safe_float(info.get("fiftyTwoWeekHigh")),
             "fiftyTwoWeekLow": _safe_float(info.get("fiftyTwoWeekLow")),
+            "return3yPct": return_3y_pct,
             "forwardPE": _safe_float(info.get("forwardPE")),
             "trailingPE": _safe_float(info.get("trailingPE")),
             "priceToBook": _safe_float(info.get("priceToBook")),
@@ -603,6 +614,10 @@ def format_fundamental_snapshot_text(symbol: str, snap: dict[str, Any] | None) -
         bits.append(
             f"52週レンジ={format_price(snap['fiftyTwoWeekLow'], cur)}〜{format_price(snap['fiftyTwoWeekHigh'], cur)}"
         )
+    if snap.get("return3yPct") is not None:
+        r3y = snap["return3yPct"]
+        flag = "⚠️大相場済み" if r3y >= 150.0 else ""
+        bits.append(f"3年騰落率={r3y:+.1f}%{flag}")
     if snap.get("forwardPE") is not None:
         bits.append(f"予想PER={snap['forwardPE']:.1f}倍")
     if snap.get("trailingPE") is not None:
